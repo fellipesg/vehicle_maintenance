@@ -88,7 +88,7 @@
         <x-slot:head>
             <tr>
                 <th class="min-w-56" data-sort="nome">Oficina</th>
-                <th class="min-w-48">Análise</th>
+                <th class="min-w-64">Análise</th>
                 <th class="min-w-60" data-sort="cidade">Endereço</th>
                 <th class="text-right" data-sort="selos" data-sort-default="desc">Manutenções com selo</th>
                 <th>Localização</th>
@@ -128,6 +128,9 @@
                     @if(filled($workshop->review_notes))
                         <span class="block text-xs text-muted-foreground">{{ $workshop->review_notes }}</span>
                     @endif
+                    @unless($workshop->isApproved())
+                        @include('admin.workshops._review-actions', ['workshop' => $workshop])
+                    @endunless
                 </td>
                 <td class="text-muted-foreground">{{ $workshopAddress !== '' ? $workshopAddress : '—' }}</td>
                 <td class="text-right">{{ $formatCount((int) $workshop->sealed_maintenances_count) }}</td>
@@ -145,24 +148,7 @@
                         <x-ui.badge variant="neutral">Desligadas</x-ui.badge>
                     @endif
                 </td>
-                <td class="py-2 text-right">
-                    <div class="flex flex-col items-stretch gap-2 lg:items-end">
-                        @if($workshop->status !== WorkshopStatus::Approved)
-                            <form method="POST" action="{{ route('admin.workshops.approve', $workshop) }}">
-                                @csrf
-                                <x-ui.button size="sm" type="submit" icon="check" loading-label="Aprovando…">Aprovar oficina</x-ui.button>
-                            </form>
-                        @endif
-
-                        @if($workshop->status !== WorkshopStatus::Rejected)
-                            <form method="POST" action="{{ route('admin.workshops.reject', $workshop) }}" class="flex flex-wrap items-center gap-2 lg:justify-end">
-                                @csrf
-                                <x-ui.input name="review_notes" placeholder="Motivo (opcional)" maxlength="1000" class="text-sm" :aria-label="'Motivo da recusa da oficina '.$workshop->name" />
-                                <x-ui.button variant="secondary" size="sm" type="submit" loading-label="Recusando…">Recusar</x-ui.button>
-                            </form>
-                        @endif
-                    </div>
-
+                <td class="text-right">
                     <x-admin.row-actions :label="'Ações para a oficina '.$workshop->name" :id="'oficina-'.$workshop->id.'-acoes'">
                         @if($workshop->user_id)
                             <x-ui.dropdown-item :href="route('admin.users.show', $workshop->user_id)" icon="user-circle">Abrir cadastro</x-ui.dropdown-item>
@@ -170,6 +156,19 @@
                         <x-ui.dropdown-item :href="route('admin.maintenances.index', ['oficina' => $workshop->id])" icon="wrench-screwdriver">Ver manutenções</x-ui.dropdown-item>
                         @if($workshopIsOnMap)
                             <x-ui.dropdown-item :href="route('admin.maps.workshops')" icon="map">Ver no mapa</x-ui.dropdown-item>
+                        @endif
+                        @if($workshop->isApproved())
+                            {{-- Aprovada sai da coluna "Análise", mas a revogação continua aqui: oficina sem conta (user_id nulo) não tem outra tela. --}}
+                            <x-ui.dropdown-item separator />
+                            <x-ui.dropdown-item
+                                :action="route('admin.workshops.reject', $workshop)"
+                                icon="x-mark"
+                                variant="danger"
+                                data-confirm="A oficina perde o acesso à área da oficina e para de registrar e selar manutenções até ser aprovada de novo. A conta recebe o aviso por e-mail."
+                                :data-confirm-title="'Revogar a aprovação de '.$workshop->name.'?'"
+                                data-confirm-action-label="Revogar aprovação"
+                                data-confirm-variant="danger"
+                            >Revogar aprovação</x-ui.dropdown-item>
                         @endif
                     </x-admin.row-actions>
                 </td>
