@@ -111,9 +111,19 @@ class WorkshopController extends Controller
         return back()->with('success', "Oficina {$workshop->name} aprovada.");
     }
 
+    /**
+     * Error bag da recusa de uma oficina: a lista tem um campo "Motivo" por linha em análise, então
+     * o erro e o texto digitado voltam só no formulário que foi enviado.
+     */
+    public static function reviewBag(Workshop|int $workshop): string
+    {
+        return 'rejectWorkshop'.($workshop instanceof Workshop ? $workshop->id : $workshop);
+    }
+
     public function reject(Request $request, Workshop $workshop): RedirectResponse
     {
-        $data = $request->validate(
+        $data = $request->validateWithBag(
+            self::reviewBag($workshop),
             ['review_notes' => ['nullable', 'string', 'max:1000']],
         );
 

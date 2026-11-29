@@ -47,6 +47,7 @@ class Workshop extends Model
         return [
             'plan' => WorkshopPlan::class,
             'status' => WorkshopStatus::class,
+            'reviewed_at' => 'datetime',
             'weekly_digest_enabled' => 'boolean',
         ];
     }
