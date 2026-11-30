@@ -53,18 +53,6 @@ final class WorkshopVehicleVisibility
     }
 
     /**
-     * Quais destes veículos a oficina tem vínculo com, em **uma** consulta.
-     *
-     * Existe para a lista de laudos (/oficina/vistorias): perguntar veículo por veículo seria uma
-     * consulta por linha, e a resposta tem de ser a mesma de `showsFullVehicle` — daí ser este o
-     * único lugar onde o SQL do vínculo mora. Não há `$foundByFullChassis` aqui: a posse que libera
-     * o card na etapa 1 é a consulta exata de 17 caracteres daquele instante, e nada a registra
-     * para depois. Uma lista é sempre o depois.
-     *
-     * @param  list<int>  $vehicleIds
-     * @return list<int>
-     */
-    /**
      * Quais destes veículos o **leitor** das telas de laudo alcança por inteiro, placa atual
      * incluída, em duas consultas no total.
      *
@@ -123,6 +111,18 @@ final class WorkshopVehicleVisibility
             ->all();
     }
 
+    /**
+     * Quais destes veículos a oficina tem vínculo com, em **uma** consulta.
+     *
+     * Existe para a lista de laudos (/oficina/vistorias): perguntar veículo por veículo seria uma
+     * consulta por linha, e a resposta tem de ser a mesma de `showsFullVehicle` — daí ser este o
+     * único lugar onde o SQL do vínculo mora. Não há `$foundByFullChassis` aqui: a posse que libera
+     * o card na etapa 1 é a consulta exata de 17 caracteres daquele instante, e nada a registra
+     * para depois. Uma lista é sempre o depois.
+     *
+     * @param  list<int>  $vehicleIds
+     * @return list<int>
+     */
     public static function linkedVehicleIds(?Workshop $workshop, array $vehicleIds): array
     {
         $vehicleIds = array_values(array_unique(array_filter($vehicleIds)));
