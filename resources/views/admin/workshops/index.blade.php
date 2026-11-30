@@ -88,11 +88,11 @@
         <x-slot:head>
             <tr>
                 <th class="min-w-56" data-sort="nome">Oficina</th>
-                <th class="min-w-64">Análise</th>
+                <th class="min-w-56">Análise</th>
                 <th class="min-w-60" data-sort="cidade">Endereço</th>
-                <th class="text-right" data-sort="selos" data-sort-default="desc">Manutenções com selo</th>
+                <th class="text-right" data-sort="selos" data-sort-default="desc">Com selo</th>
                 <th>Localização</th>
-                <th>Fotos das manutenções</th>
+                <th>Fotos</th>
                 <th class="text-right"><span class="sr-only">Ações</span></th>
             </tr>
         </x-slot:head>
