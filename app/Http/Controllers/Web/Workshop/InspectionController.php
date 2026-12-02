@@ -156,7 +156,9 @@ class InspectionController extends Controller
 
         // O dono atual precisa **saber** que existe um laudo sobre o carro dele: a contestação só
         // vale com a descoberta do lado dela (.ai/rules/inspections.md). Mesmo notificador do
-        // registro de OS, e depois do commit, como no store da oficina.
+        // registro de OS, e depois do commit, como no store da oficina — o serviço engole a falha
+        // do aviso de propósito: o laudo já está emitido, e derrubar a resposta aqui faria a oficina
+        // retentar e emitir o segundo.
         app(WorkshopRecordsArrivalNotifier::class)->notifyOwnerOfInspection($inspection);
 
         return redirect()->route('workshop.inspections.show', $inspection)

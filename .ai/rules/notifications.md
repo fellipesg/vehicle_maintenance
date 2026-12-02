@@ -47,6 +47,15 @@ dono **saber** e poder contestar, não para autorizar. Conta de lojista não rec
 inspection_id e vehicle_id, e o link vai para a aba Vistorias da ficha (`#vistorias`), que é onde ele
 encontra o laudo e o botão de contestar.
 
+**Falhar o aviso não desfaz o laudo.** `notifyOwnerOfInspection` manda o `notify()` dentro de
+try/catch com `report()`, como já fazia com o push FCM. Quem chama (store da oficina) já commitou a
+emissão, e a notificação é ShouldQueue: um push de job recusado — fila fora do ar — estouraria
+**depois** do commit, a oficina veria 500 sobre um laudo que já tem código de conferência e está no
+histórico do chassi, e a retentativa emitiria o segundo. A janela é estreita enquanto a fila é o
+próprio banco e abre com a mudança para Redis (.ai/rules/messaging.md). Os dois avisos de OS do mesmo
+serviço (`notifyOwnerOfWorkshopRecord`, `notify`) ainda **não** têm essa guarda, e têm a mesma forma
+nos três call sites (web da oficina, API, vínculo do dono).
+
 Sem este aviso o par que o produto promete ficava pela metade: a contestação existia desde o PR #78,
 mas o proprietário só achava um "Reprovado" sobre o próprio carro se abrisse a aba por iniciativa
 própria.

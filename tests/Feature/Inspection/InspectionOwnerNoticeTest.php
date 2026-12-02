@@ -171,6 +171,34 @@ class InspectionOwnerNoticeTest extends TestCase
     }
 
     /**
+     * O aviso é consequência do laudo, não condição dele.
+     *
+     * Quando esta linha roda o laudo já está commitado: tem código de conferência e já está no
+     * histórico do chassi. A notificação é ShouldQueue, então o `notify()` empurra um job — e se o
+     * backend de fila não responder, ele estoura **depois** do commit. Sem guarda a oficina recebe
+     * 500 sobre um laudo que existe, e a retentativa emite o segundo: exatamente o defeito que a
+     * emissão retentável acabou de fechar, entrando por outra porta. Hoje a fila é o próprio banco
+     * (se ele caiu, o commit também não aconteceu), mas a janela abre de verdade com a fila no
+     * Redis, que é para onde ela vai (.ai/rules/messaging.md).
+     */
+    public function test_a_failing_queue_does_not_turn_a_committed_report_into_an_error(): void
+    {
+        [$user] = $this->workshop();
+        [, $vehicle] = $this->ownerWithVehicle();
+
+        // Fila inalcançável, como estaria com o Redis fora do ar: o push do job recusa.
+        config(['queue.default' => 'fila-fora-do-ar']);
+
+        $this->actingAs($user->fresh())
+            ->post('/oficina/vistorias', $this->payload(['license_plate' => $vehicle->license_plate]))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        // Um laudo, não zero (o commit valeu) e não dois (a oficina não precisou retentar).
+        $this->assertDatabaseCount('vehicle_inspections', 1);
+    }
+
+    /**
      * UserFactory::configure() já cria a oficina (aprovada) da conta de oficina, e a flag de emissão
      * vem do helper da TestCase — emitir exige as duas coisas (.ai/rules/inspections.md).
      *

@@ -96,7 +96,17 @@ class WorkshopRecordsArrivalNotifier
         }
 
         $notification = new VehicleInspectionIssuedNotification($inspection);
-        $owner->notify($notification);
+
+        // O aviso é consequência do laudo, não condição dele: quem chama isto já commitou a emissão,
+        // e a notificação é ShouldQueue — um push de job recusado estouraria **depois** do commit, a
+        // oficina veria 500 sobre um laudo que já tem código de conferência, e a retentativa emitiria
+        // o segundo. Guardar aqui, e não no controller, pelo mesmo motivo do push: a política de quem
+        // é avisado e com que resiliência é deste serviço, não de cada chamador.
+        try {
+            $owner->notify($notification);
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
 
         try {
             app(FcmService::class)->sendToUser($owner->id, $notification->title(), $notification->body(), [
