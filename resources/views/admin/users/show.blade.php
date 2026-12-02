@@ -118,6 +118,24 @@
                             :inherited="$photosFeature['user'] ? 'pela conta' : null"
                         />
                     @endif
+                    @if($inspectionsFeature !== null)
+                        {{-- Vistoria cautelar só aparece em conta de oficina: proprietário e lojista não emitem laudo. --}}
+                        <x-admin.vehicle-inspections-toggle
+                            class="py-3 last:pb-0"
+                            :action="route('admin.users.vehicle-inspections', $user)"
+                            :enabled="$inspectionsFeature['user']"
+                            subject="a conta"
+                            :inherited="$inspectionsFeature['workshop'] ? 'pela oficina' : null"
+                        />
+                        <x-admin.vehicle-inspections-toggle
+                            class="py-3 last:pb-0"
+                            :action="route('admin.workshops.vehicle-inspections', $workshop)"
+                            :enabled="$inspectionsFeature['workshop']"
+                            subject="a oficina vinculada"
+                            :inherited="$inspectionsFeature['user'] ? 'pela conta' : null"
+                            :note="$workshop->isApproved() ? null : 'A oficina ainda não foi aprovada: sem aprovação, ligar aqui não libera a emissão.'"
+                        />
+                    @endif
                 </div>
             </x-ui.card>
         </x-ui.section>

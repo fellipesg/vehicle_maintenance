@@ -6,6 +6,7 @@ use App\Enums\Portal;
 use App\Http\Controllers\Controller;
 use App\Models\Maintenance;
 use App\Models\User;
+use App\Support\Inspection\InspectionAccess;
 use App\Support\Maintenance\MaintenancePhotoAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -130,7 +131,15 @@ class UserController extends Controller
         // Fotos das manutenções: o valor de cada escopo (conta, oficina, loja) e o efetivo da conta.
         $user->setRelation('workshop', $workshop)->setRelation('garage', $garage);
 
+        // Vistoria cautelar: só conta de oficina emite (VehicleInspectionPolicy::create), então os
+        // escopos só são lidos aí — em conta de proprietário ou de lojista não há interruptor.
+        $inspectionsFeature = $workshop === null ? null : [
+            'user' => InspectionAccess::isActiveFor($user),
+            'workshop' => InspectionAccess::isActiveFor($workshop),
+        ];
+
         return view('admin.users.show', [
+            'inspectionsFeature' => $inspectionsFeature,
             'photosFeature' => [
                 'user' => MaintenancePhotoAccess::isActiveFor($user),
                 'workshop' => $workshop === null ? null : MaintenancePhotoAccess::isActiveFor($workshop),

@@ -180,14 +180,19 @@
                     </x-slot:actions>
                 </x-ui.empty-state>
             @else
+                {{-- A funcionalidade nasce desligada, então "nenhum laudo" quase sempre é "ninguém ligada ainda": a tela aponta o interruptor. --}}
                 <x-ui.empty-state
                     icon="clipboard-document"
                     title="Nenhuma vistoria emitida"
-                    description="Os laudos aparecem aqui quando uma oficina com a funcionalidade ligada emite a primeira vistoria cautelar."
+                    description="Os laudos aparecem aqui quando uma oficina com a funcionalidade ligada emite a primeira vistoria cautelar. A vistoria cautelar é desligada por padrão e se liga oficina por oficina."
                     variant="plain"
                     size="sm"
                     heading-level="p"
-                />
+                >
+                    <x-slot:actions>
+                        <x-ui.button variant="secondary" :href="route('admin.workshops.index')" data-slot="inspections-feature-lever">Ligar em uma oficina</x-ui.button>
+                    </x-slot:actions>
+                </x-ui.empty-state>
             @endif
         </x-slot:empty>
     </x-ui.table>

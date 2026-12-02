@@ -12,7 +12,17 @@ Admin web list endpoints (vehicles, maintenances, workshops) must not scope by t
 When a page has more than one form for the same fields (Nova marca/Editar marca, categories, models), validate with $request->validateWithBag(self::CREATE_BAG | updateBag($model), ...) so the error and old input come back only in the dialog that was sent (see views-admin.md).
 
 ## Recursos por conta: interruptores no admin
-Liga/desliga de recurso por conta (hoje, as fotos das manutenções) é `MaintenancePhotosFeatureController`: um PUT por escopo (usuário, oficina, loja) com `UpdateMaintenancePhotosFeatureRequest`, log de quem mudou e `back()` com aviso. Valores lidos por MaintenancePhotoAccess::isActiveFor / preload (nada de uma consulta por linha); ver features.md.
+Liga/desliga de recurso por conta são dois controllers irmãos, com a mesma forma: um PUT por escopo,
+um FormRequest só de `enabled` (e só `is_admin`), log de quem mudou e `back()` com aviso. Valores
+lidos pela classe de acesso do recurso (`isActiveFor` / `preload`, nada de uma consulta por linha);
+ver features.md.
+
+- Fotos das manutenções: `MaintenancePhotosFeatureController`, três escopos (usuário, oficina, loja).
+- Vistoria cautelar: `VehicleInspectionsFeatureController`, **dois** escopos (usuário e oficina), e
+  conta que não é de oficina é recusada — ligar ali não libera nada e deixaria permissão latente.
+
+Recurso novo sem interruptor aqui é recurso que fica publicado e apagado: a vistoria cautelar nasceu
+assim — inteira no ar, ligável só por `tinker` —, e foi esta tela que a acendeu.
 
 ## OS contestada tem filtro, pendência e é aqui que se esconde
 `admin.maintenances.index?contestadas=1` filtra o que o proprietário contestou

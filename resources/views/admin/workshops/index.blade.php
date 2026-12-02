@@ -92,7 +92,7 @@
                 <th class="min-w-60" data-sort="cidade">Endereço</th>
                 <th class="text-right" data-sort="selos" data-sort-default="desc">Com selo</th>
                 <th>Localização</th>
-                <th>Fotos</th>
+                <th class="min-w-32">Recursos</th>
                 <th class="text-right"><span class="sr-only">Ações</span></th>
             </tr>
         </x-slot:head>
@@ -103,6 +103,7 @@
                 $workshopStreet = collect([$workshop->street, $workshop->number])->filter(fn ($part) => filled($part))->implode(', ');
                 $workshopAddress = collect([$workshopStreet, $workshop->neighborhood])->filter(fn ($part) => filled($part))->implode(' — ');
                 $workshopIsOnMap = filled($workshop->latitude) && filled($workshop->longitude);
+                $workshopIssuesInspections = \App\Support\Inspection\InspectionAccess::isActiveFor($workshop);
             @endphp
             <tr data-workshop-row="{{ $workshop->id }}">
                 <th scope="row" class="font-medium">
@@ -141,12 +142,22 @@
                         <x-ui.badge variant="warning" icon="exclamation-triangle">Sem coordenadas</x-ui.badge>
                     @endif
                 </td>
-                <td data-slot="maintenance-photos-status">
-                    @if(\App\Support\Maintenance\MaintenancePhotoAccess::isActiveFor($workshop))
-                        <x-ui.badge variant="success" icon="photo">Ligadas</x-ui.badge>
-                    @else
-                        <x-ui.badge variant="neutral">Desligadas</x-ui.badge>
-                    @endif
+                <td>
+                    <span class="block" data-slot="maintenance-photos-status">
+                        @if(\App\Support\Maintenance\MaintenancePhotoAccess::isActiveFor($workshop))
+                            <x-ui.badge variant="success" icon="photo">Fotos ligadas</x-ui.badge>
+                        @else
+                            <x-ui.badge variant="neutral">Fotos desligadas</x-ui.badge>
+                        @endif
+                    </span>
+                    {{-- A vistoria cautelar é ligada oficina por oficina, e é esta lista que mostra quem já emite. --}}
+                    <span class="mt-1 block" data-slot="vehicle-inspections-status" data-enabled="{{ $workshopIssuesInspections ? 'true' : 'false' }}">
+                        @if($workshopIssuesInspections)
+                            <x-ui.badge variant="success" icon="clipboard-document">Vistoria ligada</x-ui.badge>
+                        @else
+                            <x-ui.badge variant="neutral">Vistoria desligada</x-ui.badge>
+                        @endif
+                    </span>
                 </td>
                 <td class="text-right">
                     <x-admin.row-actions :label="'Ações para a oficina '.$workshop->name" :id="'oficina-'.$workshop->id.'-acoes'">
@@ -154,6 +165,19 @@
                             <x-ui.dropdown-item :href="route('admin.users.show', $workshop->user_id)" icon="user-circle">Abrir cadastro</x-ui.dropdown-item>
                         @endif
                         <x-ui.dropdown-item :href="route('admin.maintenances.index', ['oficina' => $workshop->id])" icon="wrench-screwdriver">Ver manutenções</x-ui.dropdown-item>
+                        {{--
+                            O interruptor da flag, na lista de quem emite. Desligar não apaga laudo: tira a
+                            emissão de novos. O `enabled` vai na própria URL porque <x-ui.dropdown-item>
+                            desenha só o botão de envio — campo escondido dentro de <button> é inválido e não
+                            seria enviado. O token e o método PUT continuam vindo do próprio componente.
+                        --}}
+                        <x-ui.dropdown-item
+                            :action="route('admin.workshops.vehicle-inspections', [$workshop, 'enabled' => $workshopIssuesInspections ? '0' : '1'])"
+                            method="PUT"
+                            icon="clipboard-document"
+                            :data-enabled="$workshopIssuesInspections ? 'true' : 'false'"
+                            data-slot="vehicle-inspections-action"
+                        >{{ $workshopIssuesInspections ? 'Desligar vistoria cautelar' : 'Ligar vistoria cautelar' }}</x-ui.dropdown-item>
                         @if($workshopIsOnMap)
                             <x-ui.dropdown-item :href="route('admin.maps.workshops')" icon="map">Ver no mapa</x-ui.dropdown-item>
                         @endif

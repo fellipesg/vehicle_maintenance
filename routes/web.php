@@ -17,6 +17,7 @@ use App\Http\Controllers\Web\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Web\Admin\VehicleBrandController as AdminVehicleBrandController;
 use App\Http\Controllers\Web\Admin\VehicleController as AdminVehicleController;
 use App\Http\Controllers\Web\Admin\VehicleInspectionController as AdminVehicleInspectionController;
+use App\Http\Controllers\Web\Admin\VehicleInspectionsFeatureController as AdminVehicleInspectionsFeatureController;
 use App\Http\Controllers\Web\Admin\VehicleModelController as AdminVehicleModelController;
 use App\Http\Controllers\Web\Admin\WorkshopController as AdminWorkshopController;
 use App\Http\Controllers\Web\AdsTxtController;
@@ -472,6 +473,9 @@ Route::middleware(['auth', 'noindex'])->group(function () {
         Route::get('/usuarios', [AdminUserController::class, 'index'])->name('users.index');
         Route::get('/usuarios/{user}', [AdminUserController::class, 'show'])->name('users.show');
         Route::put('/usuarios/{user}/fotos-manutencao', [AdminMaintenancePhotosFeatureController::class, 'user'])->name('users.maintenance-photos');
+        // Quem emite laudo é escolha de um humano, oficina por oficina: ver
+        // App\Features\VehicleInspections e .ai/rules/features.md.
+        Route::put('/usuarios/{user}/vistoria-cautelar', [AdminVehicleInspectionsFeatureController::class, 'user'])->name('users.vehicle-inspections');
         Route::get('/veiculos', [AdminVehicleController::class, 'index'])->name('vehicles.index');
         Route::get('/veiculos/{vehicle}', [AdminVehicleController::class, 'show'])->name('vehicles.show');
         // Desfazer um vínculo de propriedade é ação da equipe, com motivo: ver
@@ -499,6 +503,7 @@ Route::middleware(['auth', 'noindex'])->group(function () {
             ->name('inspections.restore');
         Route::get('/oficinas', [AdminWorkshopController::class, 'index'])->name('workshops.index');
         Route::put('/oficinas/{workshop}/fotos-manutencao', [AdminMaintenancePhotosFeatureController::class, 'workshop'])->name('workshops.maintenance-photos');
+        Route::put('/oficinas/{workshop}/vistoria-cautelar', [AdminVehicleInspectionsFeatureController::class, 'workshop'])->name('workshops.vehicle-inspections');
         Route::post('/oficinas/{workshop}/aprovar', [AdminWorkshopController::class, 'approve'])->name('workshops.approve');
         Route::post('/oficinas/{workshop}/recusar', [AdminWorkshopController::class, 'reject'])->name('workshops.reject');
         Route::get('/prospeccao', [AdminOutreachController::class, 'index'])->name('outreach.index');
