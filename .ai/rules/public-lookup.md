@@ -13,6 +13,7 @@ paths:
   - 'resources/views/workshop/maintenances/**'
   - 'resources/views/workshop/inspections/**'
   - 'resources/views/workshop/_vehicle-step.blade.php'
+  - 'resources/views/workshop/_vehicle-identifier.blade.php'
 ---
 
 # Public Lookup
@@ -35,7 +36,16 @@ então ela não substitui nada do que vem abaixo. Sem vínculo com o veículo �
 `App\Support\Workshop\WorkshopVehicleVisibility::showsFullVehicle` devolve false e a tela mostra só
 o que a consulta pública mostra: marca, modelo, ano, cor e capa. Fora ficam **a placa atual** (o card
 devolve a placa que foi digitada, mesmo quando ela é uma placa antiga, e o `input hidden` do store
-leva essa mesma; `VehiclePlateSearch::findByPlate` resolve o veículo pela placa antiga) e **o
+leva essa mesma — um lugar só monta esse campo,
+`resources/views/workshop/_vehicle-identifier.blade.php`, e ele decide por **como** a busca
+aconteceu, nunca pelo estado do veículo: a condição antiga (`filled($vehicle->license_plate)`) caía
+no `name="chassis"` sempre que o carro não tivesse placa atual, pondo os 17 caracteres no HTML para
+quem só digitou uma placa antiga e, de quebra, fazendo o POST recusar o próprio veículo
+(`ResolvesWorkshopVehicle` trata chassi de carro com dono como erro de validação). Nenhum caminho de
+hoje tira a placa de um veículo que já teve uma, porque
+`VehiclePlateHistoryService::changePlate` sempre grava a nova em `vehicles.license_plate` — ou seja,
+o furo era latente, e a guarda está aqui para a view não depender desse acidente de outra camada;
+`VehiclePlateSearch::findByPlate` resolve o veículo pela placa antiga) e **o
 hodômetro do veículo** (`current_kilometers`), que soma registros ocultos e pendentes que a consulta
 pública não lista — ele sai do card, do valor inicial do campo "Quilometragem" e da dica dele. O
 fluxo legítimo continua: a OS para cliente novo abre, e a oficina digita o hodômetro que leu no

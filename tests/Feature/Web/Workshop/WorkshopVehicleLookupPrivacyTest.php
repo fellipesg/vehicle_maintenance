@@ -268,4 +268,94 @@ class WorkshopVehicleLookupPrivacyTest extends TestCase
         $response->assertDontSee('CHS1H11');
         $response->assertDontSee('64.000');
     }
+
+    /**
+     * Veículo **sem placa atual** alcançado pela placa antiga: o campo oculto leva a placa digitada,
+     * nunca o chassi do carro. A condição antiga do formulário decidia pelo estado do veículo
+     * (`filled($vehicle->license_plate)`) e caía no `name="chassis"` justamente aqui, entregando os 17
+     * caracteres — que .ai/rules/public-lookup.md trata como posse — a quem só digitou uma placa velha.
+     *
+     * Nenhum fluxo de hoje produz esse estado (`VehiclePlateHistoryService::changePlate` sempre grava
+     * a placa nova na coluna), então o teste o monta à mão de propósito: é o que impede a view de
+     * voltar a depender desse acidente de outra camada.
+     */
+    public function test_vehicle_without_a_current_plate_does_not_put_its_chassis_in_the_os_form(): void
+    {
+        $user = $this->workshopUser();
+        $vehicle = $this->ownedVehicle(attributes: ['license_plate' => null, 'chassis' => '9BWZZZ377VT004253']);
+        VehiclePlate::factory()->ended()->create(['vehicle_id' => $vehicle->id, 'plate' => 'OLD1B14']);
+
+        $response = $this->actingAs($user)->get(route('workshop.maintenances.create', ['license_plate' => 'OLD1B14']));
+        $xpath = $this->page($response);
+
+        $response->assertDontSee('9BWZZZ377VT004253');
+        $this->assertSame(0, $this->countNodes($xpath, '//form[@data-maintenance-os-form]//input[@name="chassis"]'));
+        $this->assertSame(
+            'OLD1B14',
+            $this->element($xpath, '//form[@data-maintenance-os-form]//input[@type="hidden"][@name="license_plate"]')->getAttribute('value'),
+        );
+    }
+
+    /**
+     * A etapa 1 do laudo é a mesma, e monta o campo pelo mesmo parcial: duas cópias do bloco é como a
+     * segunda tela fica com a versão antiga da conta.
+     */
+    public function test_vehicle_without_a_current_plate_does_not_put_its_chassis_in_the_inspection_form(): void
+    {
+        $this->enableVehicleInspectionsForEveryone();
+        $user = $this->workshopUser();
+        $vehicle = $this->ownedVehicle(attributes: ['license_plate' => null, 'chassis' => '9BWZZZ377VT004254']);
+        VehiclePlate::factory()->ended()->create(['vehicle_id' => $vehicle->id, 'plate' => 'OLD1B15']);
+
+        $response = $this->actingAs($user)->get(route('workshop.inspections.create', ['license_plate' => 'OLD1B15']));
+        $xpath = $this->page($response);
+
+        $response->assertDontSee('9BWZZZ377VT004254');
+        $this->assertSame(0, $this->countNodes($xpath, '//form[@data-inspection-form]//input[@name="chassis"]'));
+        $this->assertSame(
+            'OLD1B15',
+            $this->element($xpath, '//form[@data-inspection-form]//input[@type="hidden"][@name="license_plate"]')->getAttribute('value'),
+        );
+    }
+
+    /**
+     * O outro lado do mesmo defeito: mandar o chassi fazia o POST **recusar o próprio veículo**, porque
+     * `ResolvesWorkshopVehicle` trata chassi de carro com dono como erro de validação, e não como
+     * autorização para anexar registro ao histórico dele. Com a placa digitada a OS entra.
+     */
+    public function test_the_os_goes_through_for_a_vehicle_without_a_current_plate(): void
+    {
+        $user = $this->workshopUser();
+        $vehicle = $this->ownedVehicle(attributes: ['license_plate' => null, 'chassis' => '9BWZZZ377VT004255']);
+        VehiclePlate::factory()->ended()->create(['vehicle_id' => $vehicle->id, 'plate' => 'OLD1B16']);
+
+        // O que o formulário antigo enviava: o POST recusa, e a oficina não tem como registrar nada.
+        $this->actingAs($user)
+            ->post(route('workshop.maintenances.store'), [
+                'chassis' => $vehicle->chassis,
+                'maintenance_type' => 'Troca de óleo',
+                'maintenance_date' => now()->toDateString(),
+                'kilometers' => 60000,
+                'service_category' => 'mechanical',
+            ])
+            ->assertSessionHasErrors('chassis');
+
+        $this->assertDatabaseMissing('maintenances', ['vehicle_id' => $vehicle->id]);
+
+        $this->actingAs($user)
+            ->post(route('workshop.maintenances.store'), [
+                'license_plate' => 'OLD1B16',
+                'maintenance_type' => 'Troca de óleo',
+                'maintenance_date' => now()->toDateString(),
+                'kilometers' => 60000,
+                'service_category' => 'mechanical',
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('maintenances', [
+            'vehicle_id' => $vehicle->id,
+            'workshop_id' => $user->workshop->id,
+            'kilometers' => 60000,
+        ]);
+    }
 }
