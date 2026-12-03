@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\SuppressionCategory;
 use App\Enums\VisibilityEventAction;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -35,6 +36,7 @@ class InspectionVisibilityEvent extends Model
         'action',
         'actor_user_id',
         'reason',
+        'reason_category',
         'occurred_at',
     ];
 
@@ -42,6 +44,7 @@ class InspectionVisibilityEvent extends Model
     {
         return [
             'action' => VisibilityEventAction::class,
+            'reason_category' => SuppressionCategory::class,
             'occurred_at' => 'datetime',
         ];
     }

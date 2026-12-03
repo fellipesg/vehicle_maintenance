@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Web\Admin;
 
+use App\Enums\SuppressionCategory;
 use App\Http\Controllers\Controller;
 use App\Models\Maintenance;
 use App\Models\User;
@@ -14,6 +15,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * Manutenções da plataforma inteira (sem escopo de tenant). Filtros na query string:
@@ -40,9 +42,20 @@ class MaintenanceController extends Controller
      */
     public function hide(Request $request, Maintenance $maintenance): RedirectResponse
     {
-        $data = $request->validate(['hidden_reason' => ['nullable', 'string', 'max:500']]);
+        // A categoria é obrigatória e o texto não: o texto explica o caso para quem lê a trilha, a
+        // categoria é o que o código pergunta depois (App\Enums\SuppressionCategory). Supressão sem
+        // categoria não poderia ser classificada mais tarde sem adivinhar o que a pessoa quis dizer.
+        $data = $request->validate([
+            'hidden_reason' => ['nullable', 'string', 'max:500'],
+            'hidden_reason_category' => ['required', Rule::enum(SuppressionCategory::class)],
+        ], [], ['hidden_reason_category' => 'categoria do motivo']);
 
-        $this->visibility->hide($maintenance, $request->user(), $data['hidden_reason'] ?? null);
+        $this->visibility->hide(
+            $maintenance,
+            $request->user(),
+            $data['hidden_reason'] ?? null,
+            SuppressionCategory::from($data['hidden_reason_category']),
+        );
 
         return back()->with('success', 'Registro oculto da consulta pública.');
     }

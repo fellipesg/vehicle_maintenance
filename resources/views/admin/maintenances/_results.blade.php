@@ -145,8 +145,18 @@
                                     <x-ui.button variant="secondary" size="sm" type="submit" loading-label="Publicando…">Devolver à consulta</x-ui.button>
                                 </form>
                             @else
+                                {{-- Categoria obrigatória, texto opcional: ver App\Enums\SuppressionCategory. --}}
                                 <form method="POST" action="{{ route('admin.maintenances.hide', $maintenance) }}" class="flex flex-wrap items-center gap-2">
                                     @csrf
+                                    <x-ui.select
+                                        name="hidden_reason_category"
+                                        :id="'ocultar-categoria-'.$maintenance->id"
+                                        :options="\App\Enums\SuppressionCategory::cases()"
+                                        placeholder="Categoria do motivo"
+                                        required
+                                        class="text-sm sm:w-48"
+                                        :aria-label="'Categoria do motivo para ocultar a manutenção '.$maintenance->id"
+                                    />
                                     <x-ui.input name="hidden_reason" placeholder="Motivo (opcional)" maxlength="500" class="text-sm" :aria-label="'Motivo para ocultar a manutenção '.$maintenance->id" />
                                     <x-ui.button variant="secondary" size="sm" type="submit" loading-label="Ocultando…">Ocultar</x-ui.button>
                                 </form>

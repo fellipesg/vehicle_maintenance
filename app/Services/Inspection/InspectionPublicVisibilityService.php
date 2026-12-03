@@ -2,6 +2,7 @@
 
 namespace App\Services\Inspection;
 
+use App\Enums\SuppressionCategory;
 use App\Enums\VisibilityEventAction;
 use App\Models\InspectionVisibilityEvent;
 use App\Models\User;
@@ -30,6 +31,12 @@ use Illuminate\Support\Facades\DB;
  * Estado e evento vão na **mesma transação**: trilha que pode divergir do estado é pior que trilha
  * nenhuma, porque passa a ser consultada como prova.
  *
+ * **A categoria do motivo** (App\Enums\SuppressionCategory) acompanha o texto livre, no estado e na
+ * trilha: o texto explica o caso para quem lê, a categoria é o que o código consegue perguntar. A
+ * razão de existir é a lacuna — registro no chassi errado nunca foi daquele carro e não deixa
+ * lacuna; fraude confirmada e exigência legal deixam. Devolver zera a categoria junto com as outras
+ * colunas de estado, e a trilha guarda a de cada ato.
+ *
  * Suprimir **não** retira a contestação, e contestar não suprime: as colunas são independentes de
  * propósito, para que republicar um laudo não apague em silêncio que o dono discordou dele.
  *
@@ -46,16 +53,21 @@ final class InspectionPublicVisibilityService
      * primeira supressão é preservada (é quando o laudo saiu do ar), mas o ato é novo — outro admin,
      * outro motivo — e é o ato que a trilha registra.
      */
-    public function hide(VehicleInspection $inspection, User $admin, ?string $reason = null): VehicleInspection
-    {
-        return DB::transaction(function () use ($inspection, $admin, $reason): VehicleInspection {
+    public function hide(
+        VehicleInspection $inspection,
+        User $admin,
+        ?string $reason = null,
+        ?SuppressionCategory $category = null,
+    ): VehicleInspection {
+        return DB::transaction(function () use ($inspection, $admin, $reason, $category): VehicleInspection {
             $inspection->forceFill([
                 'hidden_from_public_at' => $inspection->hidden_from_public_at ?? now(),
                 'hidden_by_user_id' => $admin->id,
                 'hidden_reason' => $reason,
+                'hidden_reason_category' => $category,
             ])->save();
 
-            $this->record($inspection, VisibilityEventAction::Hidden, $admin, $reason);
+            $this->record($inspection, VisibilityEventAction::Hidden, $admin, $reason, $category);
 
             return $inspection->fresh();
         });
@@ -89,6 +101,7 @@ final class InspectionPublicVisibilityService
                 'hidden_from_public_at' => null,
                 'hidden_by_user_id' => null,
                 'hidden_reason' => null,
+                'hidden_reason_category' => null,
             ])->save();
 
             if ($wasHidden) {
@@ -109,12 +122,14 @@ final class InspectionPublicVisibilityService
         VisibilityEventAction $action,
         User $admin,
         ?string $reason = null,
+        ?SuppressionCategory $category = null,
     ): void {
         InspectionVisibilityEvent::create([
             'vehicle_inspection_id' => $inspection->id,
             'action' => $action,
             'actor_user_id' => $admin->id,
             'reason' => $reason,
+            'reason_category' => $category,
             'occurred_at' => now(),
         ]);
     }

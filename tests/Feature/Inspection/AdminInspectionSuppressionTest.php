@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Inspection;
 
+use App\Enums\SuppressionCategory;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleInspection;
@@ -31,7 +32,10 @@ class AdminInspectionSuppressionTest extends TestCase
         $inspection = $this->inspection($vehicle);
 
         $this->actingAs($admin)
-            ->post(route('admin.inspections.hide', $inspection), ['hidden_reason' => 'Laudo emitido para outro chassi.'])
+            ->post(route('admin.inspections.hide', $inspection), [
+                'hidden_reason' => 'Laudo emitido para outro chassi.',
+                'hidden_reason_category' => SuppressionCategory::WrongChassis->value,
+            ])
             ->assertRedirect()
             ->assertSessionHas('success');
 
@@ -47,7 +51,8 @@ class AdminInspectionSuppressionTest extends TestCase
             ->assertOk()
             ->assertDontSee('data-inspection-card', false);
 
-        $this->get(route('inspections.public', $inspection->verification_code))->assertNotFound();
+        // 410, não 404: o código existiu (tests/Feature/SuppressedCodeAnswersRemovedTest.php).
+        $this->get(route('inspections.public', $inspection->verification_code))->assertStatus(410);
     }
 
     public function test_the_issuing_workshop_still_sees_the_report_it_signed(): void
@@ -57,7 +62,9 @@ class AdminInspectionSuppressionTest extends TestCase
         [, $vehicle] = $this->ownerWithVehicle();
         $inspection = $this->inspection($vehicle, ['workshop_id' => $workshop->id]);
 
-        $this->actingAs($this->admin())->post(route('admin.inspections.hide', $inspection), []);
+        $this->actingAs($this->admin())->post(route('admin.inspections.hide', $inspection), [
+            'hidden_reason_category' => SuppressionCategory::WrongChassis->value,
+        ]);
 
         $this->actingAs($workshopUser->fresh())
             ->get(route('workshop.inspections.show', $inspection))
@@ -70,7 +77,10 @@ class AdminInspectionSuppressionTest extends TestCase
         [, $vehicle] = $this->ownerWithVehicle();
         $inspection = $this->inspection($vehicle);
 
-        $this->actingAs($admin)->post(route('admin.inspections.hide', $inspection), ['hidden_reason' => 'Fraude confirmada.']);
+        $this->actingAs($admin)->post(route('admin.inspections.hide', $inspection), [
+            'hidden_reason' => 'Fraude confirmada.',
+            'hidden_reason_category' => SuppressionCategory::ConfirmedFraud->value,
+        ]);
 
         $this->actingAs($admin)
             ->get(route('admin.inspections.index'))
@@ -121,7 +131,9 @@ class AdminInspectionSuppressionTest extends TestCase
             'workshop_id' => Workshop::factory()->create()->id,
         ]);
 
-        $this->actingAs($admin)->post(route('admin.inspections.hide', $inspection), []);
+        $this->actingAs($admin)->post(route('admin.inspections.hide', $inspection), [
+            'hidden_reason_category' => SuppressionCategory::ConfirmedFraud->value,
+        ]);
         $this->assertNotNull($inspection->fresh()->owner_disputed_at);
 
         $this->actingAs($admin)->post(route('admin.inspections.restore', $inspection));

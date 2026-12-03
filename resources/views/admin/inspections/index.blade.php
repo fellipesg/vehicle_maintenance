@@ -130,6 +130,9 @@
                                 @if($inspection->hiddenBy){{ $inspection->hiddenBy->name }}@endif
                                 @if($inspection->hidden_from_public_at) · {{ $inspection->hidden_from_public_at->format('d/m/Y H:i') }}@endif
                             </span>
+                            @if($inspection->hidden_reason_category)
+                                <span class="mt-1 block text-xs text-muted-foreground">{{ $inspection->hidden_reason_category->label() }}</span>
+                            @endif
                             @if(filled($inspection->hidden_reason))
                                 <span class="mt-1 block text-xs text-muted-foreground">{{ $inspection->hidden_reason }}</span>
                             @endif
@@ -148,8 +151,18 @@
                                 <x-ui.button variant="secondary" size="sm" type="submit" loading-label="Publicando…">Devolver ao histórico</x-ui.button>
                             </form>
                         @else
+                            {{-- A categoria é obrigatória e o texto não: é a categoria que o código pergunta depois (App\Enums\SuppressionCategory). --}}
                             <form method="POST" action="{{ route('admin.inspections.hide', $inspection) }}" class="flex flex-wrap items-center gap-2">
                                 @csrf
+                                <x-ui.select
+                                    name="hidden_reason_category"
+                                    :id="'suprimir-categoria-'.$inspection->id"
+                                    :options="\App\Enums\SuppressionCategory::cases()"
+                                    placeholder="Categoria do motivo"
+                                    required
+                                    class="text-sm sm:w-48"
+                                    :aria-label="'Categoria do motivo para suprimir o laudo '.$inspection->verification_code"
+                                />
                                 <x-ui.input
                                     name="hidden_reason"
                                     placeholder="Motivo (opcional)"

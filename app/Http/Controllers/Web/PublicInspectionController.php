@@ -40,13 +40,25 @@ class PublicInspectionController extends Controller
             ->with('vehicle', 'workshop')
             ->first();
 
-        // hiddenFrom, e não scopePubliclyVisible: laudo suprimido pela equipe some para o mundo e
-        // continua respondendo para a oficina que o assinou, que é quem corrige
-        // (App\Models\VehicleInspection::hiddenFrom).
-        if ($inspection === null || $inspection->hiddenFrom($viewer)) {
+        if ($inspection === null) {
             return response()->view('public.verification-invalid', [
                 'typedCode' => $code,
             ], 404);
+        }
+
+        // hiddenFrom, e não scopePubliclyVisible: laudo suprimido pela equipe some para o mundo e
+        // continua respondendo para a oficina que o assinou, que é quem corrige
+        // (App\Models\VehicleInspection::hiddenFrom).
+        //
+        // Para o mundo, a resposta é **410 Gone** com a data, não 404: quem digita o código está com
+        // o laudo na mão, e "código não encontrado" é lido ali como "este documento é falso". O
+        // código existiu; dizer isso é o que mantém a conferência confiável, e a página não revela
+        // nada do laudo (.ai/rules/public-lookup.md).
+        if ($inspection->hiddenFrom($viewer)) {
+            return response()->view('public.verification-removed', [
+                'typedCode' => $code,
+                'removedAt' => $inspection->hidden_from_public_at,
+            ], 410);
         }
 
         $publicUrl = $inspection->verificationUrl();

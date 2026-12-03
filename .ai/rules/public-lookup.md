@@ -152,5 +152,34 @@ Sair da consulta pública é só com `hidden_from_public_at`, que agora **apenas
 (`MaintenancePublicVisibilityService`, via `admin.maintenances.hide`). O proprietário perdeu essa
 alavanca de propósito: era ela que permitia suprimir a retífica de motor antes de revender.
 
+## Código suprimido responde 410, não 404
+`/v/{código}` e `/laudo/{código}` respondem **410 Gone** com a página
+`resources/views/public/verification-removed.blade.php` quando o registro existe e a **equipe** o
+tirou de circulação. 404 fica para código que nunca existiu.
+
+O motivo não é purismo de status: o 404 daquela rota diz "nenhum documento corresponde a este
+código", e quem digita está com o documento na mão — ele lê "este documento é falso" ou "este site
+não confere nada". Nos dois casos uma supressão passa a lançar dúvida sobre todas as outras
+conferências, que é o contrário do que ela serve para fazer. Mesma escolha do PDF expirado
+(.ai/rules/pdfs.md: 410, não 404).
+
+A página diz que o código existiu, o **mês** em que saiu do ar e as três situações em que a equipe
+remove (`App\Enums\SuppressionCategory::hint()`, as frases vêm do enum). Não diz **qual** delas se
+aplica, nem mostra nada do documento (placa, chassi, veredito, emissor), nem o motivo escrito pela
+equipe, nem quem decidiu: mostrar isso seria republicar o que foi suprimido, ou publicar análise
+interna sobre um carro à venda. É `noindex`, como as outras páginas de conferência.
+
+**Duas exceções, e as duas importam:**
+
+- a OS do **fluxo antigo**, ocultada pelo proprietário (`hidden_from_public_at` com
+  `hidden_by_user_id` nulo), continua em 404 — `findTeamSuppressedMaintenance` exige
+  `hidden_by_user_id`, a mesma distinção que `Maintenance::scopeCountsTowardOdometer` faz
+  (.ai/rules/models.md). Dizer "a equipe removeu" ali seria falso, e anunciar que o registro existiu
+  republicaria parte do que o dono tirou: republicar aquilo é decisão de produto e jurídico, não de
+  uma página de conferência. No laudo não há essa exceção, porque `hidden_*` lá só é escrito pela
+  equipe;
+- a **oficina que assinou** o laudo continua recebendo 200 e o laudo inteiro, pelo `hiddenFrom($viewer)`
+  de sempre: é ela quem corrige o que emitiu.
+
 ## Consulta pública de OS sem proprietário
 Busca pública, /v/{código} e PDF só mostram o mínimo (data, km, tipo, itens, oficina, selo) de OS pending/declined, nunca anexos nem descrição, e nada do que o proprietário ocultou (/v/ responde 404). A consulta por chassi da oficina (GET /api/v1/workshop/vehicles/lookup, throttle workshop-chassis-lookup) devolve só {id, has_owner:true} quando o carro tem dono.

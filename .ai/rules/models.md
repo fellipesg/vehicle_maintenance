@@ -91,6 +91,16 @@ mesma coluna, não um: `VehicleOdometerLog::maintenanceCounts` espelha o scope p
 quando `hidden_by_user_id` muda. É por isso que o histórico precisava de tabela própria e não de
 `restored_at`/`restored_by_user_id` ao lado.
 
+**A categoria do motivo** (`App\Enums\SuppressionCategory`: `chassi_errado`, `fraude_confirmada`,
+`exigencia_legal`) vai no estado (`hidden_reason_category`) **e** na trilha (`reason_category`), dos
+dois lados. O texto livre continua sendo o que explica o caso, mas não é legível por código: a lacuna
+que a supressão deixa no histórico do chassi precisa ser tratada conforme a razão — OS lançada no
+chassi errado nunca foi daquele carro e não deixa lacuna, fraude confirmada e exigência legal deixam
+(`leavesGapInHistory()`) —, e inferir isso de uma string digitada é palpite. Obrigatória na ação do
+admin, anulável na coluna: linha antiga é "não classificado" e **não** ganha categoria retroativa,
+pelo mesmo motivo do backfill abaixo. `restore()` zera a categoria com as outras colunas de estado; o
+que houve fica na trilha.
+
 **O backfill da migração não semeou as linhas do fluxo antigo.** Os eventos iniciais cobrem só o que
 tem `hidden_by_user_id` não nulo, isto é, supressão de equipe. OS ocultada pelo próprio proprietário
 (`hidden_from_public_at` com `hidden_by_user_id` nulo) nasce com trilha vazia: semear "a equipe

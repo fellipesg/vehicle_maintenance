@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\WorkshopRecords;
 
+use App\Enums\SuppressionCategory;
 use App\Models\Maintenance;
 use App\Models\User;
 use App\Models\Vehicle;
@@ -354,7 +355,10 @@ class OwnerDisputeTest extends TestCase
         $admin = User::factory()->asAdmin()->create();
 
         $this->actingAs($admin)
-            ->post(route('admin.maintenances.hide', $record), ['hidden_reason' => 'Chassi de outro veículo.'])
+            ->post(route('admin.maintenances.hide', $record), [
+                'hidden_reason' => 'Chassi de outro veículo.',
+                'hidden_reason_category' => SuppressionCategory::WrongChassis->value,
+            ])
             ->assertRedirect();
 
         $record = $record->fresh();
