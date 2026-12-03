@@ -159,7 +159,8 @@ class AdminMaintenancePhotosFeatureTest extends TestCase
 
         $xpath = $this->adminPage($this->actingAs($this->adminUser())->get(route('admin.workshops.index')));
 
-        $this->assertStringContainsString('Ligadas', $this->adminText($this->adminElement($xpath, '//*[@data-slot="maintenance-photos-status"]')));
+        // A coluna da lista passou a ser "Recursos" e carrega dois recursos, então o selo diz qual.
+        $this->assertStringContainsString('Fotos ligadas', $this->adminText($this->adminElement($xpath, '//*[@data-slot="maintenance-photos-status"]')));
     }
 
     public function test_garage_list_has_a_toggle_per_store(): void

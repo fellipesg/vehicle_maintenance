@@ -300,12 +300,17 @@ laudo **devolvido** volta a aparecer em todas as superfícies.
 
 ## O que ainda não existe
 **Não** existe ainda: recurso de API, marcador na faixa de procedência, selo no estoque do
-lojista, o cartão "Este carro é seu?" na página pública (hoje só `/v/`,
-porque `verification.claim` nasce de uma OS) e interruptor do admin para a flag (hoje a liberação é
-por `tinker`/seed, com `App\Support\Inspection\InspectionAccess::set`). Ao acrescentar qualquer um,
-varra também os lugares que *sugerem* a ação — pendência, filtro, dica, item de menu —, não só o que
-a executa (`.ai/rules/features.md`).
+lojista e o cartão "Este carro é seu?" na página pública (hoje só `/v/`, porque
+`verification.claim` nasce de uma OS). Ao acrescentar qualquer um, varra também os lugares que
+*sugerem* a ação — pendência, filtro, dica, item de menu —, não só o que a executa
+(`.ai/rules/features.md`).
 
-A API espera o serviço de contestação de propósito, e não por tamanho: expor laudo no aplicativo
-antes de existir contestação publicaria no celular de todo mundo uma afirmação sobre o carro que o
+A liberação da flag **já tem tela**: `PUT admin/usuarios/{user}|oficinas/{workshop}/vistoria-cautelar`
+(`VehicleInspectionsFeatureController`), interruptor na ficha da conta de oficina e na lista de
+oficinas. Até ela existir a funcionalidade estava publicada e apagada — a flag nasce desligada e
+acender a primeira oficina exigia `tinker`. Ver `.ai/rules/features.md`.
+
+A contestação do proprietário também já existe (`InspectionDisputeService`), então o que falta para a
+API é a API. A ordem foi essa de propósito, e não por tamanho: expor laudo no aplicativo antes de
+existir contestação publicaria no celular de todo mundo uma afirmação sobre o carro que o
 proprietário não tem como contradizer.

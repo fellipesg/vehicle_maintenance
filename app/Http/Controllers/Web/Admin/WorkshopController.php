@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Maintenance;
 use App\Models\Workshop;
 use App\Services\Workshop\WorkshopReview;
+use App\Support\Inspection\InspectionAccess;
 use App\Support\Maintenance\MaintenancePhotoAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -91,6 +92,7 @@ class WorkshopController extends Controller
             ->withQueryString();
 
         MaintenancePhotoAccess::preload($workshops->getCollection());
+        InspectionAccess::preload($workshops->getCollection());
 
         return view('admin.workshops.index', [
             'workshops' => $workshops,
