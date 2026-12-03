@@ -9,6 +9,7 @@ use App\Models\Maintenance;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Support\SanctumMobileToken;
+use FilesystemIterator;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
@@ -17,6 +18,8 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 use ReflectionClass;
 use Tests\TestCase;
 
@@ -96,9 +99,11 @@ class TenantIsolationHasNoAmbientContextTest extends TestCase
     {
         $models = $this->allModelClasses();
 
-        // A lista sai do diretório, não é escrita à mão: model novo com tenant_id entra sozinho.
-        // Era o furo que a fusão com a main expôs — ela trouxe Identity e VehicleOdometerReading,
-        // os dois com tenant_id, e uma lista fixa não os cobriria.
+        // A lista sai do diretório, não é escrita à mão, e a varredura desce nos subdiretórios:
+        // model novo com tenant_id entra sozinho, esteja onde estiver. Era o furo que a fusão com a
+        // main expôs — ela trouxe Identity e VehicleOdometerReading, os dois com tenant_id, e uma
+        // lista fixa não os cobriria. O piso abaixo não substitui a varredura: com 37 models no
+        // topo, ele continuaria satisfeito mesmo que vários saíssem da verificação.
         $this->assertGreaterThan(20, count($models), 'A descoberta de models não achou nada.');
         $this->assertContains(Maintenance::class, $models);
         $this->assertContains(Vehicle::class, $models);
@@ -123,7 +128,11 @@ class TenantIsolationHasNoAmbientContextTest extends TestCase
     }
 
     /**
-     * Todo model concreto de app/Models, descoberto pelo diretório.
+     * Todo model concreto sob app/Models, em qualquer profundidade.
+     *
+     * A varredura é recursiva de propósito: com um glob de `Models/*.php`, um model guardado em
+     * `app/Models/Alguma/Coisa.php` sairia da verificação em silêncio — a mesma forma do furo que a
+     * lista escrita à mão já teve, agora no caminho em vez do nome.
      *
      * @return list<class-string<Model>>
      */
@@ -131,12 +140,21 @@ class TenantIsolationHasNoAmbientContextTest extends TestCase
     {
         $classes = [];
 
-        foreach (glob(app_path('Models/*.php')) ?: [] as $file) {
-            $class = 'App\\Models\\'.basename($file, '.php');
+        foreach ($this->modelFilePaths() as $file) {
+            $class = $this->classNameFor($file);
 
-            if (! class_exists($class)) {
+            // Trait, interface e enum podem morar aqui legitimamente, e não são models.
+            if (trait_exists($class) || interface_exists($class) || enum_exists($class)) {
                 continue;
             }
+
+            // Sem esta asserção, arquivo que não casa com a classe (namespace fora do PSR-4, nome
+            // trocado) voltaria a sair da verificação calado, que é exatamente o furo desta sonda.
+            $this->assertTrue(
+                class_exists($class),
+                $file.' não declara '.$class.'. A descoberta deste teste depende do PSR-4: arquivo '
+                .'que não casa com a classe ficaria sem verificação de escopo global.',
+            );
 
             $reflection = new ReflectionClass($class);
 
@@ -150,6 +168,83 @@ class TenantIsolationHasNoAmbientContextTest extends TestCase
         sort($classes);
 
         return $classes;
+    }
+
+    /**
+     * Todo arquivo .php sob app/Models, inclusive em subdiretório.
+     *
+     * @return list<string>
+     */
+    private function modelFilePaths(): array
+    {
+        return $this->phpFilesUnder(app_path('Models'));
+    }
+
+    /**
+     * Todo arquivo .php sob um diretório, em qualquer profundidade.
+     *
+     * @return list<string>
+     */
+    private function phpFilesUnder(string $directory): array
+    {
+        $paths = [];
+
+        $files = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS),
+        );
+
+        foreach ($files as $file) {
+            if ($file->isFile() && $file->getExtension() === 'php') {
+                $paths[] = $file->getPathname();
+            }
+        }
+
+        sort($paths);
+
+        return $paths;
+    }
+
+    /**
+     * Nome PSR-4 do arquivo: `app/Models/Alguma/Coisa.php` vira `App\Models\Alguma\Coisa`.
+     */
+    private function classNameFor(string $file): string
+    {
+        $relative = Str::after($file, app_path('Models').DIRECTORY_SEPARATOR);
+
+        return 'App\\Models\\'.str_replace([DIRECTORY_SEPARATOR, '.php'], ['\\', ''], $relative);
+    }
+
+    /**
+     * A terceira forma de o contexto ambiente voltar não passa por escopo nem por middleware: basta
+     * a classe voltar e alguém chamá-la de um controller, de um service ou de uma action. As duas
+     * metades acima não veem isso — nenhum alias se chamaria `tenant`, nenhum nome de middleware
+     * conteria `TenantContext` e nenhum model ganharia escopo —, então a ausência fica trancada
+     * aqui, pelo código-fonte.
+     *
+     * A varredura procura o nome em `app/` em vez de chamar `class_exists()` de propósito, por dois
+     * motivos: ela acha também o leitor (o `TenantContext::id()` dentro de um controller é o que
+     * machuca, não o arquivo parado), e `class_exists()` não é confiável para provar ausência — com
+     * `vendor/` desatualizado o classmap ainda aponta para o arquivo apagado, e aí o autoloader
+     * falha o `include` com warning em vez de devolver `false`.
+     */
+    public function test_the_removed_tenant_context_class_did_not_come_back(): void
+    {
+        $offenders = [];
+
+        foreach ($this->phpFilesUnder(app_path()) as $file) {
+            if (str_contains((string) file_get_contents($file), 'TenantContext')) {
+                $offenders[] = Str::after($file, base_path().DIRECTORY_SEPARATOR);
+            }
+        }
+
+        $this->assertSame(
+            [],
+            $offenders,
+            'O TenantContext voltou a aparecer em app/. Era objeto morto anunciando um isolamento '
+            .'automático que não existe: aqui o isolamento é por policy mais scope de visibilidade '
+            .'no ponto de uso, e estado de tenant preso à requisição já foi decidido contra em '
+            .'.ai/rules/policies.md.',
+        );
     }
 
     /**

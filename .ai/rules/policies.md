@@ -14,7 +14,12 @@ não existe `app/Models/Scopes/`, nem `#[ScopedBy]`, nem `addGlobalScope` — e 
 esquecimento. `TenantIsolationHasNoAmbientContextTest` tranca as duas metades, e a metade do
 middleware é verificada na pilha **resolvida** (global, grupos e aliases do kernel, não só o que
 a rota declara): `gatherMiddleware()` devolve `web`/`api` sem expandir, então um
-`$middleware->append(...)` passaria por baixo de uma checagem feita só por rota.
+`$middleware->append(...)` passaria por baixo de uma checagem feita só por rota. A varredura de
+models é recursiva sob `app/Models` (subdiretório conta), e uma terceira asserção varre `app/`
+procurando o nome `TenantContext` — classe de volta, ou leitor novo dentro de um controller ou
+service, não passaria por nenhuma das duas metades. A varredura é por código-fonte, não por
+`class_exists()`: com `vendor/` desatualizado o classmap ainda aponta para o arquivo apagado, e o
+autoloader falha o `include` em vez de devolver `false`.
 
 `App\Support\TenantContext` e o middleware `tenant` existiam e foram **removidos**: `id()` e
 `tenant()` tinham zero leitores em `app/`, `tests/` e `resources/`, e o único escritor era o
