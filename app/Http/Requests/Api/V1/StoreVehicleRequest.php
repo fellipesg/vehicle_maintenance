@@ -70,12 +70,20 @@ class StoreVehicleRequest extends ApiFormRequest
     }
 
     /**
+     * Placa ou chassi de um veículo que já está na RevisaLog: o caminho de quem o comprou é o CRLV-e
+     * (VehicleOwnershipService::claimExisting), que funciona tenha o veículo outro dono ou não. Placa e
+     * RENAVAM em "Vincular veículo" só servem quando ninguém é dono atual, e respondem 403 nos outros casos.
+     */
+    public const ALREADY_REGISTERED_HINT = 'Se o veículo é seu, envie o CRLV-e no seu nome: ele traz o veículo para a sua conta com o histórico.';
+
+    /**
      * @return array<string, string>
      */
     public function messages(): array
     {
         return [
-            'chassis.unique' => 'Já existe um veículo com este chassi. Você pode vinculá-lo em Vincular veículo.',
+            'license_plate.unique' => 'Esta placa já está cadastrada. '.self::ALREADY_REGISTERED_HINT,
+            'chassis.unique' => 'Já existe um veículo com este chassi. '.self::ALREADY_REGISTERED_HINT,
         ];
     }
 }

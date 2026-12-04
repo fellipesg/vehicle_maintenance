@@ -92,6 +92,29 @@ class AdminVehicleOwnershipEndingTest extends TestCase
         $this->assertSame([$buyer->id], $vehicle->owners()->wherePivot('is_current_owner', true)->pluck('users.id')->all());
     }
 
+    public function test_owner_linking_again_after_the_team_ended_it_is_no_longer_marked_as_ended(): void
+    {
+        Notification::fake();
+        [$owner, $vehicle] = $this->ownerWithVehicle();
+
+        $this->actingAs($this->adminUser())
+            ->post(route('admin.vehicles.end-ownership', [$vehicle, $owner]), ['ownership_ended_reason' => 'Vínculo feito na conta errada.'])
+            ->assertRedirect();
+
+        $this->actingAsApiUser($owner);
+        $this->postJson("/api/v1/vehicles/{$vehicle->id}/link", $this->document())->assertOk();
+
+        $this->assertDatabaseHas('user_vehicles', [
+            'user_id' => $owner->id,
+            'vehicle_id' => $vehicle->id,
+            'is_current_owner' => true,
+            'sale_date' => null,
+            'ownership_ended_by_user_id' => null,
+            'ownership_ended_reason' => null,
+        ]);
+        $this->assertSame(1, DB::table('user_vehicles')->where('vehicle_id', $vehicle->id)->count());
+    }
+
     public function test_reason_is_required(): void
     {
         Notification::fake();

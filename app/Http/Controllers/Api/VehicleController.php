@@ -15,6 +15,7 @@ use App\Http\Resources\Api\V1\TimelineResource;
 use App\Http\Resources\Api\V1\VehiclePdfExportResource;
 use App\Http\Resources\Api\V1\VehiclePlateResource;
 use App\Http\Resources\Api\V1\VehicleResource;
+use App\Models\UserVehicle;
 use App\Models\Vehicle;
 use App\Services\Crlv\CrlvApiImportStore;
 use App\Services\Maintenance\WorkshopRecordsArrivalNotifier;
@@ -461,7 +462,7 @@ class VehicleController extends Controller
                 'is_current_owner' => true,
                 'purchase_date' => $request->purchase_date ?? now(),
                 'tenant_id' => $user->tenant_id,
-            ]);
+            ] + ($wasCurrentOwner ? [] : UserVehicle::REOPENED_OWNERSHIP));
         } else {
             $user->vehicles()->attach($vehicle->id, [
                 'purchase_date' => $request->purchase_date ?? now(),

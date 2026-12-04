@@ -172,6 +172,32 @@ class VehicleClaimCrlvProofTest extends TestCase
         Notification::assertSentTo($currentOwner, VehicleClaimedByAnotherAccountNotification::class);
     }
 
+    public function test_former_owner_whose_link_the_team_ended_claims_it_back_without_the_ending_marks(): void
+    {
+        Notification::fake();
+        $formerOwner = $this->account(self::CRLV_OWNER_DOCUMENT);
+        $vehicle = $this->vehicle();
+        $formerOwner->vehicles()->attach($vehicle->id, [
+            'is_current_owner' => false,
+            'purchase_date' => now()->subYears(3),
+            'sale_date' => now()->subDay(),
+            'ownership_ended_by_user_id' => User::factory()->asAdmin()->create()->id,
+            'ownership_ended_reason' => 'Vínculo feito na conta errada.',
+            'tenant_id' => $formerOwner->tenant_id,
+        ]);
+
+        $this->claim($formerOwner, $this->crlv())->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('user_vehicles', [
+            'user_id' => $formerOwner->id,
+            'vehicle_id' => $vehicle->id,
+            'is_current_owner' => true,
+            'sale_date' => null,
+            'ownership_ended_by_user_id' => null,
+            'ownership_ended_reason' => null,
+        ]);
+    }
+
     public function test_current_owner_cannot_claim_the_vehicle_again(): void
     {
         [$owner, $vehicle] = $this->ownedVehicle();
