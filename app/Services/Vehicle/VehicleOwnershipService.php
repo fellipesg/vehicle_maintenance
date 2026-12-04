@@ -3,6 +3,7 @@
 namespace App\Services\Vehicle;
 
 use App\Models\User;
+use App\Models\UserVehicle;
 use App\Models\Vehicle;
 use App\Models\VehicleAccessGrant;
 use App\Notifications\VehicleClaimedByAnotherAccountNotification;
@@ -161,7 +162,7 @@ class VehicleOwnershipService
             if ($existingLink !== null) {
                 $user->vehicles()->updateExistingPivot(
                     $vehicle->id,
-                    $this->ownershipPivotAttributes($user, $crlv, 'owner') + ['sale_date' => null],
+                    $this->ownershipPivotAttributes($user, $crlv, 'owner') + UserVehicle::REOPENED_OWNERSHIP,
                 );
             } else {
                 $this->attachUserToVehicle($user, $vehicle, $crlv, 'owner');

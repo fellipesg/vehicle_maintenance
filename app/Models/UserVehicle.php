@@ -10,6 +10,19 @@ class UserVehicle extends Pivot
 
     public $incrementing = true;
 
+    /**
+     * Colunas do fim de uma posse, zeradas quando a mesma conta volta a ser dona e o vínculo antigo é
+     * reaproveitado: sem isso, um dono atual continuaria marcado como vendido ou como encerrado pela
+     * equipe (VehicleOwnershipEndingService). O encerramento fica registrado no log.
+     *
+     * @var array{sale_date: null, ownership_ended_by_user_id: null, ownership_ended_reason: null}
+     */
+    public const REOPENED_OWNERSHIP = [
+        'sale_date' => null,
+        'ownership_ended_by_user_id' => null,
+        'ownership_ended_reason' => null,
+    ];
+
     protected $fillable = [
         'user_id',
         'vehicle_id',

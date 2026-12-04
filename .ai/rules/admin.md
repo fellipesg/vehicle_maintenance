@@ -80,3 +80,10 @@ continuam no chassi. Sem outro dono atual, o veículo volta a aceitar o vínculo
 (`VehiclePolicy::link`). Use quando o vínculo foi feito na conta errada ou quando o comprador não tem
 como enviar o CRLV-e. Quem tem o CRLV-e no nome não precisa da equipe: `claimExisting` já tira o
 dono anterior.
+
+Se a **mesma conta** volta a ser dona (por placa e RENAVAM em `VehicleController::linkToUser` ou pelo
+CRLV-e em `claimExisting`), o vínculo antigo é reaproveitado e as marcas do fim da posse
+(`UserVehicle::REOPENED_OWNERSHIP`: `sale_date`, `ownership_ended_by_user_id`,
+`ownership_ended_reason`) voltam a nulo; o encerramento continua no log. Todo novo caminho que
+reaproveite o vínculo com `updateExistingPivot` precisa somar essas colunas, senão um dono atual
+aparece como vendido ou encerrado pela equipe.
