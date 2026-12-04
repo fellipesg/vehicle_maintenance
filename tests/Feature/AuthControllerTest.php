@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\Portal;
 use App\Enums\RegistrationSource;
 use App\Mail\WelcomeUserMail;
 use App\Models\User;
@@ -178,6 +179,37 @@ class AuthControllerTest extends TestCase
             'password' => 'password123',
             'portal' => 'admin',
         ])->assertOk();
+    }
+
+    /**
+     * A regra `in:` do LoginRequest sai de `Portal::slugs()`: toda área que o enum conhece é uma
+     * palavra que a API aceita. Sem isso a lista ficava escrita duas vezes, e a esquecida recusava
+     * com 422 um portal que o web já abre.
+     */
+    public function test_every_portal_the_enum_knows_is_a_word_the_api_accepts(): void
+    {
+        User::factory()->asUser()->create([
+            'email' => 'owner@example.com',
+            'password' => bcrypt('password123'),
+        ]);
+
+        foreach (Portal::slugs() as $slug) {
+            $response = $this->postJson('/api/v1/login', [
+                'email' => 'owner@example.com',
+                'password' => 'password123',
+                'portal' => $slug,
+            ]);
+
+            // 200 na área da conta, 403 nas outras — nunca 422, que é a validação recusando a
+            // própria palavra.
+            $this->assertContains($response->status(), [200, 403], "portal={$slug}");
+        }
+
+        $this->postJson('/api/v1/login', [
+            'email' => 'owner@example.com',
+            'password' => 'password123',
+            'portal' => 'frota',
+        ])->assertStatus(422)->assertJsonValidationErrors('portal');
     }
 
     public function test_workshop_can_login_via_oficina_portal(): void

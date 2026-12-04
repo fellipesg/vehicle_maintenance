@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Web;
 
+use App\Enums\Portal;
 use App\Mail\AccountDeletionRequestMail;
 use App\Models\Identity;
 use App\Models\User;
@@ -163,7 +164,7 @@ class SharedIdentityTest extends TestCase
     {
         $identity = $this->identityWithRoles('pessoa@example.com', 'senha-antiga-1', ['user', 'workshop']);
         $owner = $identity->accountFor(\App\Enums\Portal::Owner);
-        $workshop = $identity->accountFor(\App\Enums\Portal::Workshop);
+        $workshop = $identity->accountFor(Portal::Workshop);
         $workshop->createToken(SanctumMobileToken::TOKEN_NAME, SanctumMobileToken::ABILITIES);
 
         $this->post(route('password.update'), [
@@ -217,7 +218,7 @@ class SharedIdentityTest extends TestCase
     {
         $identity = $this->identityWithRoles('pessoa@example.com', 'senha-boa-123', ['user', 'workshop']);
         $owner = $identity->accountFor(\App\Enums\Portal::Owner);
-        $workshop = $identity->accountFor(\App\Enums\Portal::Workshop);
+        $workshop = $identity->accountFor(Portal::Workshop);
 
         // Salvar sem trocar o e-mail não pode acusar a conta irmã como "outra conta".
         $this->actingAs($owner)
@@ -255,7 +256,7 @@ class SharedIdentityTest extends TestCase
     {
         $identity = $this->identityWithRoles('pessoa@example.com', 'senha-boa-123', ['user', 'workshop']);
         $owner = $identity->accountFor(\App\Enums\Portal::Owner);
-        $workshop = $identity->accountFor(\App\Enums\Portal::Workshop);
+        $workshop = $identity->accountFor(Portal::Workshop);
 
         $service = app(TwoFactorService::class);
         $secret = $service->generateSecretKey();
@@ -279,7 +280,7 @@ class SharedIdentityTest extends TestCase
     {
         $identity = $this->identityWithRoles('pessoa@example.com', 'senha-boa-123', ['user', 'workshop']);
         $owner = $identity->accountFor(\App\Enums\Portal::Owner);
-        $workshop = $identity->accountFor(\App\Enums\Portal::Workshop);
+        $workshop = $identity->accountFor(Portal::Workshop);
 
         app(DeleteUserAccount::class)->handle($owner);
 
@@ -485,13 +486,94 @@ class SharedIdentityTest extends TestCase
             'portal' => 'oficina',
         ])
             ->assertOk()
-            ->assertJsonPath('data.user.id', $identity->accountFor(\App\Enums\Portal::Workshop)->id);
+            ->assertJsonPath('data.user.id', $identity->accountFor(Portal::Workshop)->id);
 
         $this->postJson('/api/v1/login', [
             'email' => 'pessoa@example.com',
             'password' => 'senha-boa-123',
             'portal' => 'lojista',
         ])->assertStatus(403);
+    }
+
+    public function test_the_api_login_without_a_portal_takes_the_first_of_the_documented_order(): void
+    {
+        $identity = $this->identityWithRoles('pessoa@example.com', 'senha-boa-123', ['workshop', 'user']);
+
+        // A oficina nasceu primeiro (id menor), mas a ordem documentada é proprietário, lojista,
+        // oficina: cliente antigo, que não manda `portal`, entra pelo proprietário.
+        $this->postJson('/api/v1/login', [
+            'email' => 'pessoa@example.com',
+            'password' => 'senha-boa-123',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.user.id', $identity->accountFor(Portal::Owner)->id);
+    }
+
+    public function test_the_api_wrong_portal_names_the_areas_the_email_opens(): void
+    {
+        $this->identityWithRoles('pessoa@example.com', 'senha-boa-123', ['user', 'workshop']);
+
+        $this->postJson('/api/v1/login', [
+            'email' => 'pessoa@example.com',
+            'password' => 'senha-boa-123',
+            'portal' => 'lojista',
+        ])
+            ->assertStatus(403)
+            // A frase não muda: o app 1.x decide o que mostrar comparando esta string.
+            ->assertJsonPath('message', 'This account does not have access to this portal.')
+            ->assertJsonPath('error_code', 'WRONG_PORTAL')
+            ->assertJsonPath('data.portals', [
+                ['portal' => 'usuario', 'label' => 'Proprietário'],
+                ['portal' => 'oficina', 'label' => 'Oficina'],
+            ]);
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    /**
+     * O caso que o hub do app provoca hoje: oficina não tem card (`LoginPortal.showInHub`), então
+     * ela digita a senha certa na Área do Proprietário. Sem este campo a resposta é indistinguível
+     * de senha errada.
+     */
+    public function test_the_api_tells_a_workshop_that_typed_the_owner_portal_where_to_go(): void
+    {
+        User::factory()->asWorkshop()->create(['email' => 'oficina@example.com']);
+
+        $this->postJson('/api/v1/login', [
+            'email' => 'oficina@example.com',
+            'password' => 'password',
+            'portal' => 'usuario',
+        ])
+            ->assertStatus(403)
+            ->assertJsonPath('error_code', 'WRONG_PORTAL')
+            ->assertJsonPath('data.portals', [
+                ['portal' => 'oficina', 'label' => 'Oficina'],
+            ]);
+    }
+
+    public function test_the_api_wrong_password_never_names_an_area(): void
+    {
+        $this->identityWithRoles('pessoa@example.com', 'senha-boa-123', ['user', 'workshop']);
+
+        $this->postJson('/api/v1/login', [
+            'email' => 'pessoa@example.com',
+            'password' => 'senha-errada',
+            'portal' => 'lojista',
+        ])
+            ->assertStatus(401)
+            ->assertJsonMissingPath('error_code')
+            ->assertJsonMissingPath('data');
+    }
+
+    public function test_the_api_does_not_say_whether_an_unknown_email_exists(): void
+    {
+        $this->postJson('/api/v1/login', [
+            'email' => 'ninguem@example.com',
+            'password' => 'senha-boa-123',
+            'portal' => 'lojista',
+        ])
+            ->assertStatus(401)
+            ->assertJsonMissingPath('error_code');
     }
 
     /**

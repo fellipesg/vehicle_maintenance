@@ -161,21 +161,58 @@ tem identidade e o papel não, o cadastro pede **a senha dessa identidade**
 (`App\Rules\MatchesIdentityPassword`) em vez de uma nova, e a conta nasce irmã. Vale para `/register`
 (proprietário) e `/para-oficinas/cadastro` (oficina).
 
-## A API não mudou neste PR — e ainda precisa mudar
-`POST /api/v1/login` aceita `portal` **opcional**. Com ele, a conta é a irmã daquele portal; sem ele,
-a ordem é fixa e documentada (proprietário, lojista, oficina) em
-`Api\AuthController::resolveAccountForPortal`, usada também pelo vínculo por e-mail do Google e da
-Apple. Com uma conta só — 100% da base hoje — a resposta é idêntica à de antes.
+## O app escolhe o portal, e o 403 diz quais áreas o e-mail abre
+`POST /api/v1/login` aceita `portal` **opcional**, e o app manda nos três caminhos de entrada: o hub
+(`lib/views/auth/login_hub_page.dart`, a tela inicial por `launch_gate.dart`) é onde a pessoa escolhe
+o perfil antes de digitar e-mail e senha, e `login_page.dart` repassa `portal` para `/login`,
+`/auth/google` e `/auth/apple`. O campo continua opcional por causa das versões já instaladas: sem
+ele a ordem é fixa e documentada (proprietário, lojista, oficina) em
+`Api\AuthController::resolveAccountForPortal`. Com uma conta só — quase toda a base — a resposta é
+idêntica à de antes; com contas irmãs e sem `portal`, a pessoa entra no papel mais antigo dessa ordem
+sem ter escolhido, que é o preço de não quebrar cliente antigo.
 
-O login social também **não** cria papel novo: quando o e-mail já tem conta e nenhuma dela atende o
-`portal` pedido, a resposta continua 403 (`resolveAccountForPortal(...) ?? accountsForEmail(...)->first()`,
-que é o que faz a checagem de portal responder como antes). Criar conta de lojista por Google/Apple
-num e-mail que já tem outro papel é decisão de produto, não efeito colateral.
+Porta errada responde 403 com a `message` em inglês de sempre **mais** `error_code: WRONG_PORTAL` e
+`data.portals` (`[{portal, label}]`, na ordem do hub), de `Api\AuthController::wrongPortalResponse`.
+É o equivalente do `suggested_portal` do web: sem isso o app mostrava "Esta conta não tem acesso a
+este portal." e parava ali, que é indistinguível de senha errada. A `message` **não** pode mudar —
+o app 1.x escolhe a frase comparando essa string (`raw.contains('does not have access to this
+portal')`), e `.ai/rules/locale.md` só libera traduzir mensagem da API depois de confirmar que o app
+não a compara. E-mail sem conta nenhuma não ganha o campo: lista vazia contaria que o endereço não
+existe — é o caso dos dois 403 do login social em que o portal pedido é Painel admin ou oficina
+(login social não cria esses papéis). Pelo `/login` esse caminho não existe: o `Auth::validate` já
+responde 401 para e-mail sem conta.
 
-`RegisterRequest` da API segue com `unique:users`: ela **não** cria conta irmã. Enquanto o app não
-mandar `portal` em todo login, uma pessoa com dois papéis não escolhe por qual entra no app. Mexer
-nisso é mudança de contrato e pede o app primeiro, como em "Endereço é da empresa, não da conta"
+O login social **não** cria papel novo: quando o e-mail já tem conta e nenhuma dela atende o `portal`
+pedido, a resposta é o mesmo 403 (`resolveAccountForPortal(...) ?? accountsForEmail(...)->first()`).
+Criar conta de lojista por Google/Apple num e-mail que já tem outro papel é decisão de produto, não
+efeito colateral.
+
+`App\Enums\Portal` é a fonte única dessa palavra e da comparação: `slug()` dá o segmento da tela web
+(`/login/usuario`), que é o mesmo valor que o app manda em `portal`; `slugs()` alimenta a regra `in:`
+do `Api\V1\LoginRequest`; `fromSlug()` traduz a palavra que chegou (desconhecida devolve null, que
+vira recusa, nunca 500); e `matches(User)` responde se a conta atende a área — `match` exaustivo sem
+`default`, para `case` novo quebrar ali, no único lugar que decide isso. Sobrou de propósito o
+`LOGIN_PORTALS` do `Web\AuthController`, que é o caminho inverso (parâmetro de rota → portal). Não
+confunda `slug()` com `Portal::$value`, que guarda os valores de `users.user_type`.
+
+A ordem fixa do login sem `portal` é `[Owner, Dealer, Workshop]` escrita à mão, e **não**
+`Portal::cases()`: o Admin não entra, porque cliente que não manda `portal` não está pedindo o
+Painel admin. Em `portalsForEmail` é `cases()` mesmo, Admin incluído — ali a pergunta é quais áreas
+o e-mail abre.
+
+## O cadastro da API ainda não cria conta irmã
+`RegisterRequest` segue com `unique:users`: quem já tem um papel no web e tenta se cadastrar pelo app
+recebe "e-mail já cadastrado", sem a saída que o web oferece (pedir a senha da identidade, com
+`App\Rules\MatchesIdentityPassword`). Abrir isso é mudança de contrato e pede a tela do app antes —
+uma de "já conhecemos este e-mail, confirme a senha" —, como em "Endereço é da empresa, não da conta"
 (`.ai/rules/api.md`).
+
+Outro buraco é do lado do app, anotado aqui porque a API o atende há tempo: `LoginPortal.showInHub`
+não inclui `oficina`, então o card não aparece no hub e nenhuma oficina entra pelo app — embora o
+app tenha o papel inteiro construído (fluxo por chassi, OS com modelos de garantia, estado
+"aguardando o proprietário") e `AuthControllerTest::test_workshop_can_login_via_oficina_portal` prove
+que a API aceita. Ligar a flag pede junto o estado de oficina **em análise**, que o app não trata
+(ver "Oficina em análise só lê pela API" em `.ai/rules/api.md`).
 
 ## Fábricas
 `User::factory()` cria a identidade sozinha (é o `User::save()` que faz isso), então a suíte inteira

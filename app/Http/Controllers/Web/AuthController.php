@@ -191,9 +191,14 @@ class AuthController extends Controller
         return array_key_exists($portal, self::LOGIN_PORTALS);
     }
 
+    /**
+     * O segmento da tela de entrada vem do próprio portal (`App\Enums\Portal::slug`), e não de uma
+     * busca invertida no mapa: é a mesma palavra que a API aceita em `portal`, e ter uma fonte só
+     * é o que impede as duas pontas de divergirem.
+     */
     private function loginSlug(Portal $portal): string
     {
-        return (string) array_search($portal, self::LOGIN_PORTALS, true);
+        return $portal->slug();
     }
 
     /**

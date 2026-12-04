@@ -2,6 +2,9 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Enums\Portal;
+use Illuminate\Validation\Rule;
+
 class LoginRequest extends ApiFormRequest
 {
     /**
@@ -12,7 +15,9 @@ class LoginRequest extends ApiFormRequest
         return [
             'email' => 'required|email',
             'password' => 'required|string',
-            'portal' => 'nullable|in:admin,lojista,usuario,oficina',
+            // Os slugs vêm do enum, e não escritos aqui: era a segunda lista a manter em dia, e
+            // quem a esquecesse faria a API recusar com 422 um portal que o web já abre.
+            'portal' => ['nullable', Rule::in(Portal::slugs())],
         ];
     }
 }
