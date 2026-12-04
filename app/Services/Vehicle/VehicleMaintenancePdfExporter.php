@@ -11,6 +11,7 @@ use App\Support\AppStorage;
 use App\Support\Inspection\InspectionRedactor;
 use App\Support\Maintenance\MaintenancePhotoAccess;
 use App\Support\Maintenance\MaintenanceRedactor;
+use App\Support\Suppression\HistoryGap;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Dompdf\Adapter\CPDF;
 use Dompdf\Dompdf;
@@ -164,6 +165,9 @@ class VehicleMaintenancePdfExporter
                 'inspectionWorkshopLogos' => $inspectionWorkshopLogos,
                 'maintenancePhotos' => $maintenancePhotos,
                 'identifiersMasked' => $maskIdentifiers,
+                // A lápide da supressão é do chassi, não do leitor: a conta não passa pelos
+                // redatores acima, que tiram justamente o registro suprimido.
+                'removedRecords' => HistoryGap::forVehicle($vehicle),
                 'coverImageSrc' => $coverImageSrc,
                 'workshopLogos' => $workshopLogos,
                 'workshopLogoWidth' => self::WORKSHOP_LOGO_DISPLAY_WIDTH,

@@ -4,6 +4,9 @@
 
 @php
     /** @var \App\Support\LegalDocument $document */
+    /** @var \App\Support\Suppression\RemovalReport|null $removalReport */
+    // Número agregado no começo da página: só a política de remoção passa um (LegalController).
+    $removalReport = $report ?? null;
     $sections = $document->sections();
     $introduction = $document->introduction();
     $effectiveDate = filled($version) ? \Illuminate\Support\Carbon::parse($version)->locale('pt_BR') : null;
@@ -35,6 +38,30 @@
             <p class="text-xs text-subtle-foreground" data-slot="legal-version">Versão {{ $version }}</p>
         @endif
     </x-ui.page-header>
+
+    {{-- O agregado que a política promete: quantos registros saíram, por categoria de motivo, sem
+         identificar veículo, proprietário nem oficina. --}}
+    @if($removalReport !== null)
+        <x-ui.card as="aside" class="mb-10 max-w-xl" data-slot="legal-removal-report">
+            <p class="text-sm text-muted-foreground">
+                Nos últimos 12 meses, desde
+                <time datetime="{{ $removalReport->since->toDateString() }}">{{ $removalReport->since->format('d/m/Y') }}</time>:
+            </p>
+            <p class="mt-1 text-2xl font-bold tracking-tight text-foreground">{{ $removalReport->totalLabel() }}</p>
+            @if($removalReport->exists())
+                <dl class="mt-4 space-y-1 border-t border-border pt-4 text-sm">
+                    @foreach($removalReport->byCategory as $categoryCount)
+                        <div class="flex items-baseline justify-between gap-4">
+                            <dt class="text-muted-foreground">{{ $categoryCount['label'] }}</dt>
+                            <dd class="font-semibold text-foreground">{{ $categoryCount['count'] }}</dd>
+                        </div>
+                    @endforeach
+                </dl>
+            @else
+                <p class="mt-1 text-sm text-muted-foreground">Nenhum registro foi removido do histórico nesse período.</p>
+            @endif
+        </x-ui.card>
+    @endif
 
     <div class="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-12">
         @if(count($sections) > 1)

@@ -25,6 +25,8 @@
     // histórico de manutenções, como sempre foi.
     $pdfInspections = \Illuminate\Support\Collection::make($inspections ?? []);
     $hasInspections = $pdfInspections->isNotEmpty();
+    // A lápide da supressão: sem a variável (chamadas antigas da view) o PDF sai como sempre saiu.
+    $pdfHistoryGap = $removedRecords ?? \App\Support\Suppression\HistoryGap::empty();
     $pdfIdentifiersMasked = (bool) ($identifiersMasked ?? false);
     $pdfChassis = $pdfIdentifiersMasked ? \App\Support\Vehicle\VehicleIdentifierMask::chassis($vehicle->chassis) : $vehicle->chassis;
     $pdfRenavam = $pdfIdentifiersMasked ? \App\Support\Vehicle\VehicleIdentifierMask::renavam($vehicle->renavam) : $vehicle->renavam;
@@ -536,6 +538,26 @@
             margin-top: 6px;
         }
 
+        /* Lápide da supressão: o que a equipe tirou deste chassi, contado e sem conteúdo. Tracejada
+           e cinza de propósito — é uma anotação do que falta, não um achado do veículo. */
+        .gap-note {
+            margin-top: 16px;
+            padding: 10px 12px;
+            border: 1px dashed #d1dae4;
+            color: #5a7289;
+        }
+
+        .gap-note-title {
+            font-size: 9pt;
+            font-weight: bold;
+            color: #2b3f52;
+        }
+
+        .gap-note-text {
+            font-size: 7.5pt;
+            margin-top: 4px;
+        }
+
         .insp-tone--success { color: #166534; }
         .insp-tone--warning { color: #78350f; }
         .insp-tone--danger { color: #b91c1c; }
@@ -916,6 +938,19 @@
                                 nele. Por isso o laudo não entra na contagem de manutenções, e cada um tem a sua
                                 página no fim deste documento.
                             </p>
+                        @endif
+
+                        {{-- A lacuna contabilizada: este PDF é o que o comprador leva, e ele precisa
+                             bater com a ficha de hoje (App\Support\Suppression\HistoryGap). --}}
+                        @if($pdfHistoryGap->exists())
+                            <div class="gap-note">
+                                <div class="gap-note-title">{{ $pdfHistoryGap->headline() }}</div>
+                                <p class="gap-note-text">
+                                    O conteúdo do registro não é exibido. Quem remove é a equipe do RevisaLog, com
+                                    responsável e motivo registrados; o que removemos e a pedido de quem está em
+                                    revisalog.com.br/politica-de-remocao.
+                                </p>
+                            </div>
                         @endif
                     </div>
                 </td>

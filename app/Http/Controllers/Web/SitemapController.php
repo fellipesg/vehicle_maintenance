@@ -33,6 +33,7 @@ class SitemapController extends Controller
             'contact.show' => '0.5',
             'legal.terms' => '0.3',
             'legal.privacy' => '0.3',
+            'legal.removals' => '0.3',
         ];
 
         $staticUrls = [];

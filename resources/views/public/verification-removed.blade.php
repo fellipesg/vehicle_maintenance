@@ -24,7 +24,7 @@
     <x-ui.page-header
         eyebrow="Verificação pública RevisaLog"
         title="Código removido"
-        :description="'Este código existiu e o registro foi removido pela equipe do RevisaLog em '.$removedAt->format('m/Y').'. O conteúdo do documento não é mais exibido aqui.'"
+        :description="'Este código existiu e o registro foi removido pela equipe do RevisaLog em '.\App\Support\DisplayTime::local($removedAt)->format('m/Y').'. O conteúdo do documento não é mais exibido aqui.'"
     />
 
     <div class="space-y-6">
@@ -40,6 +40,10 @@
             </ul>
             <p class="mt-3 text-sm text-muted-foreground">
                 Qual delas se aplica a este código não é informação pública. O proprietário do veículo e a empresa que emitiu o documento continuam vendo o caso.
+            </p>
+            <p class="mt-3 text-sm text-muted-foreground">
+                As regras completas — quem decide, a pedido de quem, o que fica gravado e quantos registros saíram nos últimos 12 meses — estão na
+                <x-ui.link :href="route('legal.removals')" variant="inline">Política de remoção de registros</x-ui.link>.
             </p>
             <x-slot:footer class="border-t border-border pt-4">
                 <x-ui.button variant="secondary" icon="chat-bubble-left-right" :href="route('contact.show', ['assunto' => 'support'])">Falar com o suporte</x-ui.button>

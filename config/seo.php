@@ -21,6 +21,7 @@ return [
         'contact.show' => '2026-11-23',
         'legal.terms' => '2026-11-18',
         'legal.privacy' => '2026-11-18',
+        'legal.removals' => '2026-12-03',
     ],
 
     'instagram_url' => 'https://www.instagram.com/revisalog/',

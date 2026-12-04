@@ -13,8 +13,9 @@ namespace App\Enums;
  * A diferença que motivou o enum é esta: laudo ou OS lançado no **chassi errado** nunca foi daquele
  * carro, então ali não há lacuna nenhuma a sinalizar — marcar uma seria ruído para quem compra e
  * injustiça com quem vende. **Fraude confirmada** e **exigência legal** deixam lacuna de verdade: o
- * registro existiu sobre aquele veículo e saiu. Essa é a conta que o marcador no histórico vai usar
- * quando existir; hoje a categoria serve à auditoria do admin e à trilha.
+ * registro existiu sobre aquele veículo e saiu. Essa é a conta que a lápide no chassi faz
+ * (App\Support\Suppression\HistoryGap) e que o número agregado da política de remoção divide
+ * (App\Support\Suppression\RemovalReport), além de servir à auditoria do admin e à trilha.
  *
  * Vocabulário **compartilhado** pelos dois lados (laudo e OS), como App\Enums\VisibilityEventAction:
  * os serviços são irmãos e a equipe lê um esperando o outro.
@@ -59,12 +60,29 @@ enum SuppressionCategory: string
     /**
      * A supressão deixou uma lacuna no histórico **daquele** veículo?
      *
-     * Falso só no chassi errado, onde o registro nunca pertenceu ao carro. É a pergunta que o
-     * marcador no histórico do chassi vai fazer; a conferência por código não a usa, porque lá quem
-     * digita já está com o documento na mão e o documento existiu de verdade.
+     * Falso só no chassi errado, onde o registro nunca pertenceu ao carro. É a pergunta da lápide no
+     * histórico do chassi; a conferência por código não a usa, porque lá quem digita já está com o
+     * documento na mão e o documento existiu de verdade.
      */
     public function leavesGapInHistory(): bool
     {
         return $this !== self::WrongChassis;
+    }
+
+    /**
+     * As categorias que deixam lacuna, em valores de banco, para a consulta que conta a lápide do
+     * chassi (App\Support\Suppression\HistoryGap).
+     *
+     * Derivada de `leavesGapInHistory()` em vez de escrita à mão: categoria nova entra na conta no
+     * mesmo commit em que entra no enum, sem ninguém precisar lembrar deste método.
+     *
+     * @return list<string>
+     */
+    public static function leavingGapValues(): array
+    {
+        return array_values(array_map(
+            fn (self $category): string => $category->value,
+            array_filter(self::cases(), fn (self $category): bool => $category->leavesGapInHistory()),
+        ));
     }
 }

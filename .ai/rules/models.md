@@ -96,9 +96,12 @@ quando `hidden_by_user_id` muda. É por isso que o histórico precisava de tabel
 dois lados. O texto livre continua sendo o que explica o caso, mas não é legível por código: a lacuna
 que a supressão deixa no histórico do chassi precisa ser tratada conforme a razão — OS lançada no
 chassi errado nunca foi daquele carro e não deixa lacuna, fraude confirmada e exigência legal deixam
-(`leavesGapInHistory()`) —, e inferir isso de uma string digitada é palpite. Obrigatória na ação do
+(`leavesGapInHistory()`) —, e inferir isso de uma string digitada é palpite. Hoje quem faz essa pergunta é a lápide no chassi
+(`App\Support\Suppression\HistoryGap`, .ai/rules/public-lookup.md) e o número agregado da política de
+remoção (.ai/rules/legal.md). Obrigatória na ação do
 admin, anulável na coluna: linha antiga é "não classificado" e **não** ganha categoria retroativa,
-pelo mesmo motivo do backfill abaixo. `restore()` zera a categoria com as outras colunas de estado; o
+pelo mesmo motivo do backfill abaixo — e "não classificado" **conta** como lacuna, porque não afirma
+que ela não existe. `restore()` zera a categoria com as outras colunas de estado; o
 que houve fica na trilha.
 
 **O backfill da migração não semeou as linhas do fluxo antigo.** Os eventos iniciais cobrem só o que

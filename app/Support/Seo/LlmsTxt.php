@@ -22,6 +22,7 @@ final class LlmsTxt
         $blog = CanonicalUrl::named('blog.index');
         $terms = CanonicalUrl::named('legal.terms');
         $privacy = CanonicalUrl::named('legal.privacy');
+        $removals = CanonicalUrl::named('legal.removals');
         $store = (string) config('app.ios_app_store_url');
         $email = (string) config('legal.support_email');
         $articles = self::articleLines();
@@ -59,6 +60,7 @@ final class LlmsTxt
         - [Contato]({$contact})
         - [Termos de uso]({$terms})
         - [Privacidade]({$privacy})
+        - [Política de remoção de registros]({$removals}): o que a equipe remove do histórico, a pedido de quem, e quantos registros saíram nos últimos 12 meses
 
         ## Contato
         {$email} · Fundador: Felipe Gonçalves
