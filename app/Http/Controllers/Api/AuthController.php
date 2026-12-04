@@ -288,8 +288,10 @@ class AuthController extends Controller
             return $this->wrongPortalResponse($existing->email, caseInsensitive: true);
         }
 
-        if (! $existing && in_array($portal, ['admin', 'oficina'], true)) {
-            return ApiResponse::error('This account does not have access to this portal.', 403);
+        // E-mail sem conta nenhuma pedindo Painel admin ou oficina: login social não cria esses
+        // papéis. Passa pelo mesmo helper, que sem área a sugerir devolve o 403 pelado.
+        if (! $existing && in_array($portal, [Portal::Admin->slug(), Portal::Workshop->slug()], true)) {
+            return $this->wrongPortalResponse($identity->email, caseInsensitive: true);
         }
 
         try {
@@ -352,8 +354,11 @@ class AuthController extends Controller
             return $this->wrongPortalResponse($existing->email);
         }
 
-        if (! $existing && in_array($portal, ['admin', 'oficina'], true)) {
-            return ApiResponse::error('This account does not have access to this portal.', 403);
+        // Como no Google: sem conta no e-mail, estes dois papéis não nascem por login social. O
+        // helper devolve o 403 pelado, porque não há área a sugerir (a Apple pode nem ter mandado
+        // e-mail).
+        if (! $existing && in_array($portal, [Portal::Admin->slug(), Portal::Workshop->slug()], true)) {
+            return $this->wrongPortalResponse($identity->email);
         }
 
         if (! $existing && ! $identity->email) {
@@ -494,8 +499,10 @@ class AuthController extends Controller
             return $accounts->first(fn (User $user): bool => $this->userMatchesPortal($user, $portal));
         }
 
-        foreach (['usuario', 'lojista', 'oficina'] as $candidate) {
-            $match = $accounts->first(fn (User $user): bool => $this->userMatchesPortal($user, $candidate));
+        // Proprietário, lojista, oficina — e **não** `Portal::cases()`, que traria o Admin para a
+        // ordem. Cliente que não manda `portal` não está pedindo o Painel admin.
+        foreach ([Portal::Owner, Portal::Dealer, Portal::Workshop] as $candidate) {
+            $match = $accounts->first(fn (User $user): bool => $candidate->matches($user));
 
             if ($match !== null) {
                 return $match;
@@ -517,9 +524,13 @@ class AuthController extends Controller
      * um beco sem saída. É o que o web já faz em `Web\AuthController::wrongPortalResponse`.
      *
      * Sem nenhuma conta no e-mail não há área a sugerir, e aí a resposta é exatamente a de hoje:
-     * uma lista vazia contaria que o endereço não existe, para quem talvez só esteja chutando.
+     * uma lista vazia contaria que o endereço não existe, para quem talvez só esteja chutando. Esse
+     * é o caminho dos dois 403 do login social em que o e-mail não tem conta e o portal pedido é
+     * Painel admin ou oficina — login social não cria papel novo. Pelo `/login` não dá: o
+     * `Auth::validate` já teria falhado (401) para um e-mail sem conta, então lá a lista nunca vem
+     * vazia. A Apple pode não mandar e-mail nenhum, daí o `?string`.
      */
-    private function wrongPortalResponse(string $email, bool $caseInsensitive = false): JsonResponse
+    private function wrongPortalResponse(?string $email, bool $caseInsensitive = false): JsonResponse
     {
         $response = ApiResponse::error('This account does not have access to this portal.', 403);
         $portals = $this->portalsForEmail($email, $caseInsensitive);
@@ -542,17 +553,19 @@ class AuthController extends Controller
      *
      * @return list<array{portal: string, label: string}>
      */
-    private function portalsForEmail(string $email, bool $caseInsensitive = false): array
+    private function portalsForEmail(?string $email, bool $caseInsensitive = false): array
     {
+        if ($email === null || $email === '') {
+            return [];
+        }
+
         $accounts = $this->accountsForEmail($email, $caseInsensitive);
         $portals = [];
 
-        foreach ([Portal::Owner, Portal::Dealer, Portal::Workshop, Portal::Admin] as $portal) {
-            $match = $accounts->first(
-                fn (User $user): bool => $this->userMatchesPortal($user, $portal->slug()),
-            );
-
-            if ($match !== null) {
+        // `Portal::cases()` já está na ordem do hub (proprietário, lojista, oficina, admin), e aqui
+        // o Admin entra: é uma área que o e-mail abre de verdade.
+        foreach (Portal::cases() as $portal) {
+            if ($accounts->contains(fn (User $user): bool => $portal->matches($user))) {
                 $portals[] = ['portal' => $portal->slug(), 'label' => $portal->label()];
             }
         }
@@ -577,14 +590,13 @@ class AuthController extends Controller
             ->get();
     }
 
+    /**
+     * O `portal` chega como a palavra que o app mandou. Quem decide se a conta atende é o enum
+     * (`App\Enums\Portal::matches`), para a comparação não existir escrita duas vezes; palavra que
+     * não é de portal nenhum vira recusa, como antes.
+     */
     private function userMatchesPortal(User $user, string $portal): bool
     {
-        return match ($portal) {
-            'admin' => $user->isAdmin(),
-            'lojista' => $user->isGarage(),
-            'usuario' => $user->isUser(),
-            'oficina' => $user->isWorkshop(),
-            default => false,
-        };
+        return Portal::fromSlug($portal)?->matches($user) ?? false;
     }
 }

@@ -178,16 +178,27 @@ este portal." e parava ali, que é indistinguível de senha errada. A `message` 
 o app 1.x escolhe a frase comparando essa string (`raw.contains('does not have access to this
 portal')`), e `.ai/rules/locale.md` só libera traduzir mensagem da API depois de confirmar que o app
 não a compara. E-mail sem conta nenhuma não ganha o campo: lista vazia contaria que o endereço não
-existe.
+existe — é o caso dos dois 403 do login social em que o portal pedido é Painel admin ou oficina
+(login social não cria esses papéis). Pelo `/login` esse caminho não existe: o `Auth::validate` já
+responde 401 para e-mail sem conta.
 
 O login social **não** cria papel novo: quando o e-mail já tem conta e nenhuma dela atende o `portal`
 pedido, a resposta é o mesmo 403 (`resolveAccountForPortal(...) ?? accountsForEmail(...)->first()`).
 Criar conta de lojista por Google/Apple num e-mail que já tem outro papel é decisão de produto, não
 efeito colateral.
 
-`App\Enums\Portal::slug()` é a fonte única dessa palavra: o segmento da tela web (`/login/usuario`)
-e o valor que o app manda em `portal` são o mesmo, e `Web\AuthController::loginSlug` lê de lá. Não
-confunda com `Portal::$value`, que guarda os valores de `users.user_type`.
+`App\Enums\Portal` é a fonte única dessa palavra e da comparação: `slug()` dá o segmento da tela web
+(`/login/usuario`), que é o mesmo valor que o app manda em `portal`; `slugs()` alimenta a regra `in:`
+do `Api\V1\LoginRequest`; `fromSlug()` traduz a palavra que chegou (desconhecida devolve null, que
+vira recusa, nunca 500); e `matches(User)` responde se a conta atende a área — `match` exaustivo sem
+`default`, para `case` novo quebrar ali, no único lugar que decide isso. Sobrou de propósito o
+`LOGIN_PORTALS` do `Web\AuthController`, que é o caminho inverso (parâmetro de rota → portal). Não
+confunda `slug()` com `Portal::$value`, que guarda os valores de `users.user_type`.
+
+A ordem fixa do login sem `portal` é `[Owner, Dealer, Workshop]` escrita à mão, e **não**
+`Portal::cases()`: o Admin não entra, porque cliente que não manda `portal` não está pedindo o
+Painel admin. Em `portalsForEmail` é `cases()` mesmo, Admin incluído — ali a pergunta é quais áreas
+o e-mail abre.
 
 ## O cadastro da API ainda não cria conta irmã
 `RegisterRequest` segue com `unique:users`: quem já tem um papel no web e tenta se cadastrar pelo app

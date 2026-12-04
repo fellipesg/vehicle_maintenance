@@ -213,6 +213,51 @@ enum Portal: string
     }
 
     /**
+     * Todos os slugs, para quem precisa validar a palavra que chegou (a regra `in:` do
+     * `Api\V1\LoginRequest`). Derivar daqui é o que faz um `case` novo ser aceito nas duas pontas
+     * sem ninguém lembrar de uma segunda lista.
+     *
+     * @return list<string>
+     */
+    public static function slugs(): array
+    {
+        return array_map(fn (self $portal): string => $portal->slug(), self::cases());
+    }
+
+    /**
+     * O portal por slug, ou null quando a palavra não é de nenhum. Null em vez de exceção porque
+     * quem chama é a borda (o `portal` que o app manda), e palavra desconhecida tem de virar recusa
+     * — nunca um 500.
+     */
+    public static function fromSlug(?string $slug): ?self
+    {
+        foreach (self::cases() as $portal) {
+            if ($portal->slug() === $slug) {
+                return $portal;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Esta conta atende esta área? O Admin é a flag `is_admin`, e os outros são o `user_type`.
+     *
+     * O `match` é exaustivo de propósito, sem `default`: `case` novo no enum quebra aqui, que é o
+     * lugar certo para lembrar de decidir o que o papel novo compara. Quem recebe slug do mundo
+     * externo passa por `fromSlug` e já tratou o desconhecido antes de chegar aqui.
+     */
+    public function matches(User $user): bool
+    {
+        return match ($this) {
+            self::Owner => $user->isUser(),
+            self::Dealer => $user->isGarage(),
+            self::Workshop => $user->isWorkshop(),
+            self::Admin => $user->isAdmin(),
+        };
+    }
+
+    /**
      * Rota do Início da área (destino do logo e de "Trocar de área").
      */
     public function dashboardRoute(): string
