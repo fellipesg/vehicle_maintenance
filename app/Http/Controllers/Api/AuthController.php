@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\Portal;
 use App\Enums\RegistrationSource;
 use App\Events\UserRegistered;
 use App\Exceptions\InvalidAppleIdentityTokenException;
@@ -96,7 +97,7 @@ class AuthController extends Controller
         $user = $this->resolveAccountForPortal((string) $request->email, $portal);
 
         if ($user === null) {
-            return ApiResponse::error('This account does not have access to this portal.', 403);
+            return $this->wrongPortalResponse((string) $request->email);
         }
 
         if ($twoFactorResponse = $this->maybeIssueTwoFactorChallenge($user)) {
@@ -284,7 +285,7 @@ class AuthController extends Controller
             ?? $this->accountsForEmail($identity->email, caseInsensitive: true)->first();
 
         if ($existing && $portal && ! $this->userMatchesPortal($existing, $portal)) {
-            return ApiResponse::error('This account does not have access to this portal.', 403);
+            return $this->wrongPortalResponse($existing->email, caseInsensitive: true);
         }
 
         if (! $existing && in_array($portal, ['admin', 'oficina'], true)) {
@@ -348,7 +349,7 @@ class AuthController extends Controller
         }
 
         if ($existing && $portal && ! $this->userMatchesPortal($existing, $portal)) {
-            return ApiResponse::error('This account does not have access to this portal.', 403);
+            return $this->wrongPortalResponse($existing->email);
         }
 
         if (! $existing && in_array($portal, ['admin', 'oficina'], true)) {
@@ -475,13 +476,15 @@ class AuthController extends Controller
      * A conta deste e-mail que atende o portal pedido.
      *
      * Com identidade compartilhada um e-mail pode ter uma conta por papel, e `where('email')->first()`
-     * passaria a devolver uma linha qualquer. Com `portal` no pedido a escolha é dele; sem `portal`
-     * — o app ainda não o manda em todo caminho — a ordem é fixa e documentada: proprietário,
-     * lojista, oficina. Com uma conta só, o caso de toda a base de hoje, é sempre a mesma conta de
-     * sempre, e a resposta da API não muda.
+     * passaria a devolver uma linha qualquer. O app manda `portal` nos três caminhos de entrada —
+     * a escolha do hub (`login_hub_page.dart`) chega em `/login`, `/auth/google` e `/auth/apple` —,
+     * então a escolha é dele.
      *
-     * Enquanto o app não mandar o portal, a conta irmã de outro papel não entra por ele. O que a
-     * API ainda precisa está em .ai/rules/identity.md, "A API não mudou neste PR".
+     * `portal` segue **opcional** por causa das versões já instaladas: sem ele a ordem é fixa e
+     * documentada (proprietário, lojista, oficina). Com uma conta só, o caso de quase toda a base,
+     * é sempre a mesma conta de sempre. Com contas irmãs e sem `portal`, a pessoa entra no papel
+     * mais antigo dessa ordem sem ter escolhido — é o preço de não quebrar cliente antigo, e o
+     * motivo de o campo não poder virar obrigatório sem forçar atualização do app.
      */
     private function resolveAccountForPortal(string $email, ?string $portal, bool $caseInsensitive = false): ?User
     {
@@ -500,6 +503,61 @@ class AuthController extends Controller
         }
 
         return $accounts->first();
+    }
+
+    /**
+     * Senha certa (ou provedor conferido), porta errada: a mesma resposta de sempre, mais as áreas
+     * que este e-mail abre.
+     *
+     * A `message` **não** muda: o app 1.x decide a frase que mostra comparando essa string
+     * (`login_page.dart`, `raw.contains('does not have access to this portal')`), e
+     * `.ai/rules/locale.md` só libera traduzir mensagem da API depois de confirmar que o app não a
+     * compara. O que entra é aditivo — `error_code` e `data.portals` —, então cliente antigo segue
+     * se comportando igual e o novo tem como dizer "este e-mail entra na Área da Oficina" em vez de
+     * um beco sem saída. É o que o web já faz em `Web\AuthController::wrongPortalResponse`.
+     *
+     * Sem nenhuma conta no e-mail não há área a sugerir, e aí a resposta é exatamente a de hoje:
+     * uma lista vazia contaria que o endereço não existe, para quem talvez só esteja chutando.
+     */
+    private function wrongPortalResponse(string $email, bool $caseInsensitive = false): JsonResponse
+    {
+        $response = ApiResponse::error('This account does not have access to this portal.', 403);
+        $portals = $this->portalsForEmail($email, $caseInsensitive);
+
+        if ($portals === []) {
+            return $response;
+        }
+
+        return $response->setData(array_merge((array) $response->getData(true), [
+            'error_code' => 'WRONG_PORTAL',
+            'data' => ['portals' => $portals],
+        ]));
+    }
+
+    /**
+     * As áreas que este e-mail abre, na ordem do hub — a mesma de `Identity::accessiblePortals`.
+     *
+     * O `portal` é a palavra que o app devolve em `POST /api/v1/login` (`App\Enums\Portal::slug`) e
+     * o `label` é o nome do perfil que o web já mostra, para o app não manter um segundo glossário.
+     *
+     * @return list<array{portal: string, label: string}>
+     */
+    private function portalsForEmail(string $email, bool $caseInsensitive = false): array
+    {
+        $accounts = $this->accountsForEmail($email, $caseInsensitive);
+        $portals = [];
+
+        foreach ([Portal::Owner, Portal::Dealer, Portal::Workshop, Portal::Admin] as $portal) {
+            $match = $accounts->first(
+                fn (User $user): bool => $this->userMatchesPortal($user, $portal->slug()),
+            );
+
+            if ($match !== null) {
+                $portals[] = ['portal' => $portal->slug(), 'label' => $portal->label()];
+            }
+        }
+
+        return $portals;
     }
 
     /**

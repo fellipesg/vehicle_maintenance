@@ -195,6 +195,24 @@ enum Portal: string
     }
 
     /**
+     * Nome da área no mundo externo: o segmento das telas de entrada (`/login/usuario`) e o valor
+     * que o app manda em `portal` no POST /api/v1/login. São a mesma palavra de propósito — a
+     * escolha do hub do app vira o parâmetro da API e o caminho da tela web sem tradução no meio.
+     *
+     * Note que não é `$this->value`: ali ficam os valores de `users.user_type` ('user', 'garage',
+     * 'workshop'), que são de banco, não de interface.
+     */
+    public function slug(): string
+    {
+        return match ($this) {
+            self::Owner => 'usuario',
+            self::Dealer => 'lojista',
+            self::Workshop => 'oficina',
+            self::Admin => 'admin',
+        };
+    }
+
+    /**
      * Rota do Início da área (destino do logo e de "Trocar de área").
      */
     public function dashboardRoute(): string
