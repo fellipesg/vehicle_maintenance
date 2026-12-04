@@ -1,6 +1,6 @@
 ---
 paths:
-  - 'app/Models/VehicleInspection.php,app/Services/Inspection/**,app/Support/Inspection/**,app/Enums/Inspection*,app/Policies/VehicleInspectionPolicy.php,app/Features/VehicleInspections.php,app/Support/Maintenance/VerificationCode.php,app/Http/Controllers/Web/Workshop/InspectionController.php,app/Http/Controllers/Web/InspectionReportController.php,app/Http/Requests/Web/Workshop/*VehicleInspectionRequest.php,app/Http/Requests/Concerns/ValidatesVehicleInspection.php,resources/views/workshop/inspections/**,resources/views/components/inspection/**,app/Services/Vehicle/VehicleMaintenancePdfExporter.php,app/Http/Controllers/Web/User/InspectionDisputeController.php,app/Http/Controllers/Web/Admin/VehicleInspectionController.php,resources/views/admin/inspections/**'
+  - 'app/Models/VehicleInspection.php,app/Services/Inspection/**,app/Support/Inspection/**,app/Enums/Inspection*,app/Enums/SuppressionCategory.php,app/Policies/VehicleInspectionPolicy.php,app/Features/VehicleInspections.php,app/Support/Maintenance/VerificationCode.php,app/Http/Controllers/Web/Workshop/InspectionController.php,app/Http/Controllers/Web/InspectionReportController.php,app/Http/Requests/Web/Workshop/*VehicleInspectionRequest.php,app/Http/Requests/Concerns/ValidatesVehicleInspection.php,resources/views/workshop/inspections/**,resources/views/components/inspection/**,app/Services/Vehicle/VehicleMaintenancePdfExporter.php,app/Http/Controllers/Web/User/InspectionDisputeController.php,app/Http/Controllers/Web/Admin/VehicleInspectionController.php,resources/views/admin/inspections/**'
 ---
 
 # Vistoria cautelar (laudo)
@@ -324,6 +324,13 @@ Quatro coisas que a trilha exige e que é fácil desfazer sem perceber:
   da primeira supressão é preservada (é quando o laudo saiu do ar), mas o ato é novo;
 - **`occurred_at` ao lado de `created_at`**: os eventos semeados pela migração carregam o
   `hidden_from_public_at` original, que é anterior à linha existir.
+
+A supressão também grava **categoria** além do motivo escrito (`hidden_reason_category` no laudo,
+`reason_category` no evento, `App\Enums\SuppressionCategory`), compartilhada com a OS como
+`VisibilityEventAction`. O porquê está em .ai/rules/models.md, "A supressão da OS tem trilha": o texto
+explica o caso para quem lê, a categoria é o que o código pergunta depois. Ela é o que a conferência
+pública de um código removido usa para explicar as três situações **sem** dizer qual se aplica
+(.ai/rules/public-lookup.md, "Código suprimido responde 410").
 
 **Nada disso sai do admin.** A trilha aparece em `/admin/vistorias` e em `/admin/manutencoes`, que
 consultam direto e não passam pela redação (`<x-admin.visibility-trail>`, um componente para as duas

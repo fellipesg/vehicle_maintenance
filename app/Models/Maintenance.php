@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\SuppressionCategory;
 use App\Enums\WarrantyScope;
 use App\Enums\WorkshopReviewStatus;
 use App\Observers\MaintenanceObserver;
@@ -57,6 +58,7 @@ class Maintenance extends Model
             'is_manufacturer_required' => 'boolean',
             'verified_at' => 'datetime',
             'hidden_from_public_at' => 'datetime',
+            'hidden_reason_category' => SuppressionCategory::class,
             'owner_decided_at' => 'datetime',
             'owner_disputed_at' => 'datetime',
             'workshop_review_status' => WorkshopReviewStatus::class,

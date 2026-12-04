@@ -38,6 +38,13 @@ recusando OS nova abaixo dele. Suprimir um registro é tirar de circulação o a
 motivo. Use para fraude confirmada e erro de chassi, não para acalmar um proprietário incomodado — é
 exatamente por isso que a alavanca saiu da mão dele.
 
+Nos **dois** formulários de supressão (OS e laudo) a **categoria** do motivo é obrigatória e o texto
+livre não: `hidden_reason_category`, de `App\Enums\SuppressionCategory`, validada com
+`Rule::enum(...)` e oferecida como `<x-ui.select>` na própria linha da tabela. É a única coisa da
+supressão que o código consegue perguntar depois (ver .ai/rules/models.md); supressão gravada sem ela
+não pode ser classificada mais tarde sem adivinhar o que a pessoa quis dizer. A categoria aparece na
+linha do registro e na trilha, e some do estado quando a equipe devolve.
+
 E tem **histórico**: cada supressão e cada devolução, dos dois lados (OS e laudo), gravam uma linha
 de trilha que `<x-admin.visibility-trail>` mostra na própria linha da tabela — um componente para as
 duas telas, porque a equipe lê uma esperando a outra. As colunas de estado são só o interruptor do

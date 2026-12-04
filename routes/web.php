@@ -70,6 +70,9 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', HomeController::class)->name('home');
 Route::get('/termos', [LegalController::class, 'terms'])->name('legal.terms');
 Route::get('/privacidade', [LegalController::class, 'privacy'])->name('legal.privacy');
+// O que a equipe remove do histórico, a pedido de quem, e quantos registros saíram nos últimos 12
+// meses. Página pública e indexável: política não declarada é lida como política arbitrária.
+Route::get('/politica-de-remocao', [LegalController::class, 'removals'])->name('legal.removals');
 Route::get('/blog', [BlogController::class, 'index'])->name('blog.index');
 Route::get('/blog/feed', BlogFeedController::class)->name('blog.feed');
 Route::get('/blog/categoria/{category}', [BlogController::class, 'category'])->name('blog.category');

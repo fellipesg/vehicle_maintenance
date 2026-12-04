@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\InspectionVerdict;
+use App\Enums\SuppressionCategory;
 use App\Observers\VehicleInspectionObserver;
 use App\Support\Inspection\InspectionFindings;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
@@ -63,6 +64,7 @@ class VehicleInspection extends Model
             'findings' => 'array',
             'owner_disputed_at' => 'datetime',
             'hidden_from_public_at' => 'datetime',
+            'hidden_reason_category' => SuppressionCategory::class,
         ];
     }
 

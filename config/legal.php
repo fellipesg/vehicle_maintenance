@@ -14,6 +14,51 @@ return [
 
     'privacy_version' => '2026-11-25',
 
+    'removal_policy_version' => '2026-12-03',
+
+    // A política de remoção de registros (/politica-de-remocao). Ela só afirma o que o código
+    // sustenta — quem remove, em que situações, o que fica gravado e o que o público passa a ver —,
+    // pela mesma régua de .ai/rules/seo.md para a página /sobre: nada de prazo, comitê ou processo
+    // que ninguém executa. Mudar o comportamento da supressão é mudar este texto no mesmo commit.
+    'removal_policy' => <<<'TEXT'
+Política de remoção de registros — RevisaLog
+
+O histórico do RevisaLog pertence ao veículo, e um registro não sai dele porque alguém não gostou do que está escrito ali. Existem, porém, situações em que manter o registro publicado seria manter no ar um erro ou uma fraude. Esta página diz quais são essas situações, quem decide, o que fica gravado e o que o público passa a ver no lugar.
+
+1. Quem pode remover
+Somente a equipe do RevisaLog, pela área de administração, e com uma pessoa identificada na decisão. O proprietário do veículo, a oficina que emitiu o documento e o lojista não têm essa alavanca, de propósito: quem tem interesse em esconder um registro não pode ser quem o esconde. Não existe remoção automática.
+
+2. O que o proprietário pode fazer
+O proprietário atual pode contestar um registro. Ele continua no histórico, na consulta pública, na busca por placa e no PDF, agora com a marca "Contestado pelo proprietário", e a oficina que o emitiu é avisada, porque é ela quem pode corrigir o que assinou. Contestar acrescenta a réplica do dono ao histórico; não apaga a afirmação da oficina. O texto que o dono escreve fica com ele, com a equipe e com a oficina emissora, e não é publicado.
+
+3. Em que situações a equipe remove
+São três, e a equipe escolhe uma delas em cada remoção:
+- Chassi errado: o registro não era deste veículo, foi emitido ou lançado no chassi errado. Aqui não há lacuna no histórico do carro, porque o registro nunca foi dele.
+- Fraude confirmada: a equipe analisou e confirmou que o registro é falso.
+- Exigência legal: ordem judicial, ou pedido de remoção que a empresa decidiu honrar, incluindo pedido de titular de dados pessoais com base na LGPD.
+Fora dessas três, não removemos. Pedido para tirar do histórico um serviço que de fato aconteceu naquele carro — a retífica de motor antes da revenda, por exemplo — é recusado.
+
+4. Como pedir
+Escreva para suporte@revisalog.com.br ou use a página de contato, descrevendo o veículo, o registro e o motivo. Pedido de titular de dados pessoais segue o prazo de resposta da Política de privacidade. A análise é feita por uma pessoa da equipe: o pedido, por si, não remove nada.
+
+5. O que fica gravado
+Cada remoção e cada devolução grava uma linha própria, que não pode ser editada nem apagada: quem decidiu, quando, a categoria e o motivo escrito. Devolver o registro ao histórico não apaga que ele esteve fora do ar. É essa trilha que permite auditar a própria remoção, e é por isso que ela existe separada das colunas que o site lê.
+
+6. O que o público vê depois
+- O código impresso no documento (o Selo da oficina ou o laudo de vistoria cautelar) continua respondendo na conferência pública: ele diz que o código existiu e em que mês o registro foi removido. Não devolvemos "código não encontrado" para um documento que existiu, porque quem está com ele na mão leria isso como "este documento é falso".
+- A ficha do veículo e o PDF do histórico anotam quantos registros foram removidos e quando foi a remoção mais recente, sem nada do conteúdo. Essa anotação não aparece quando a categoria foi chassi errado: ali não há lacuna no histórico daquele carro.
+- Em nenhuma dessas páginas aparece a categoria, o motivo escrito, quem decidiu ou o que o documento dizia. Isso é análise interna sobre um carro que pode estar à venda.
+
+7. O que a remoção muda no histórico
+O registro sai da consulta pública, da ficha do veículo e do PDF. Sendo uma ordem de serviço, ela também deixa de contar para a quilometragem do veículo, inclusive como piso para os registros seguintes; o laudo de vistoria nunca contou. A oficina que assinou o laudo continua vendo o próprio documento, porque é ela quem corrige o que emitiu. A equipe continua vendo tudo.
+
+8. Números
+Quantos registros a equipe removeu nos últimos 12 meses está no começo desta página, contado a cada visita. O número é agregado: não identifica veículo, proprietário nem oficina.
+
+9. Contato
+suporte@revisalog.com.br ou a página de contato em revisalog.com.br/contato.
+TEXT,
+
     'terms_of_use' => <<<'TEXT'
 Termos de Uso — RevisaLog
 

@@ -13,6 +13,13 @@ Vehicle page, lists and maintenance detail use x-vehicle.detail, x-vehicle.card,
 ## A aba Vistorias da ficha é do laudo, e fica fora das contas de manutenção
 x-vehicle.detail tem quatro abas: Linha do tempo, Histórico, **Vistorias** (#vistorias, só quando o veículo tem laudo) e Documentos. A aba lista x-inspection.card, da mais recente à mais antiga, e os laudos não entram em nenhuma conta de manutenção — nem no badge do Histórico, nem no x-ui.stat "Procedência", nem na faixa de pontos, nem no filtro Todas/Selo/Declaradas. O card não usa .prov-* nem x-provenance-marker: o trilho e o anel teal afirmam "eu fiz este serviço", e o laudo afirma "eu examinei e atesto o que encontrei" (.ai/rules/inspections.md e theme.md). A coleção passa por App\Support\Inspection\InspectionRedactor::redactAll, que rejeita o laudo suprimido antes de redigir o resto.
 
+## A lápide da supressão fica entre o resumo e as abas
+`x-vehicle.detail` desenha `x-vehicle.removed-records` logo abaixo dos quatro `x-ui.stat`, antes do
+slot `notice` e das abas: a lacuna é do veículo inteiro, não de uma aba — e a aba Vistorias
+desaparece quando o único laudo do carro foi suprimido, que é justamente o caso em que a lacuna
+precisa aparecer. O componente não desenha nada sem lacuna, e a conta não é dele
+(`App\Support\Suppression\HistoryGap`, .ai/rules/public-lookup.md).
+
 ## A contestação do laudo mora no rodapé do card, e só para o dono atual
 x-inspection.card recebe `dispute-url` e desenha a ação: `<details>` "Não concordo com este laudo"
 com motivo opcional, ou, já contestado, o x-ui.alert "Você contestou este laudo" com "Retirar

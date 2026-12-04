@@ -6,7 +6,8 @@
        (busca pública, onde o H1 é "Buscar histórico de veículo").
     2. Capa hero (x-vehicle-cover, foto inteira).
     3. Resumo em x-ui.stat: Km atual, Próxima revisão (com barra), Procedência e Total em itens. O
-       chassi não se repete aqui.
+       chassi não se repete aqui. Abaixo dele, x-vehicle.removed-records: a lápide do que a equipe
+       tirou deste chassi, quando há (App\Support\Suppression\HistoryGap).
     4. Abas (x-ui.tabs, com #linha-do-tempo, #historico, #vistorias e #documentos na URL):
        - Linha do tempo: x-vehicle-timeline e, abaixo dela, os pontos de procedência e o filtro
          Todas / Selo da oficina / Declaradas (.ai/rules/theme.md e provenance.md).
@@ -203,6 +204,11 @@
         'Quilometragem no cadastro' => $vehicle->odometer_at_registration !== null ? $detailKm($vehicle->odometer_at_registration) : null,
     ], fn (mixed $value): bool => filled($value));
     $detailMonoDocuments = ['Placa atual', 'RENAVAM', 'Número do CRV', 'Número do motor'];
+    // A lápide da supressão: o que a equipe tirou deste chassi, contado e sem conteúdo. Consulta
+    // própria de propósito — as coleções acima já passaram pelos redatores, que tiram justamente o
+    // registro suprimido (App\Support\Suppression\HistoryGap).
+    $detailHistoryGap = \App\Support\Suppression\HistoryGap::forVehicle($vehicle);
+
     $detailHasActions = isset($actions) && ! \App\Support\UiProps::isBlank($actions);
     $detailHasNotice = isset($notice) && ! \App\Support\UiProps::isBlank($notice);
     $detailHasEmptyActions = isset($emptyActions) && ! \App\Support\UiProps::isBlank($emptyActions);
@@ -271,6 +277,8 @@
             icon="document-text"
         />
     </div>
+
+    <x-vehicle.removed-records :gap="$detailHistoryGap" />
 
     @if ($detailHasNotice)
         <div data-slot="vehicle-detail-notice">{{ $notice }}</div>

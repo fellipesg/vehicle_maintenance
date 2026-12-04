@@ -2,6 +2,7 @@
 
 namespace App\Services\Maintenance;
 
+use App\Enums\SuppressionCategory;
 use App\Enums\VisibilityEventAction;
 use App\Models\Maintenance;
 use App\Models\MaintenanceVisibilityEvent;
@@ -32,6 +33,11 @@ use Illuminate\Support\Facades\DB;
  * (App\Services\Inspection\InspectionPublicVisibilityService), que é como a equipe espera ler os
  * dois.
  *
+ * **A categoria do motivo** (App\Enums\SuppressionCategory) vem junto do texto livre, no estado e na
+ * trilha, igual ao irmão do laudo: o texto explica o caso, a categoria é o que o código pergunta
+ * depois — OS lançada no chassi errado não deixa lacuna no histórico daquele carro, fraude
+ * confirmada e exigência legal deixam.
+ *
  * Estado, trilha e hodômetro vão na **mesma transação**: trilha que pode divergir do estado é pior
  * que trilha nenhuma, porque passa a ser consultada como prova.
  */
@@ -42,16 +48,21 @@ class MaintenancePublicVisibilityService
      * supressão é preservada (é quando a OS saiu do ar), mas o ato é novo — outro admin, outro
      * motivo — e é o ato que a trilha registra.
      */
-    public function hide(Maintenance $maintenance, User $admin, ?string $reason = null): Maintenance
-    {
-        return DB::transaction(function () use ($maintenance, $admin, $reason): Maintenance {
+    public function hide(
+        Maintenance $maintenance,
+        User $admin,
+        ?string $reason = null,
+        ?SuppressionCategory $category = null,
+    ): Maintenance {
+        return DB::transaction(function () use ($maintenance, $admin, $reason, $category): Maintenance {
             $maintenance->forceFill([
                 'hidden_from_public_at' => $maintenance->hidden_from_public_at ?? now(),
                 'hidden_by_user_id' => $admin->id,
                 'hidden_reason' => $reason,
+                'hidden_reason_category' => $category,
             ])->save();
 
-            $this->record($maintenance, VisibilityEventAction::Hidden, $admin, $reason);
+            $this->record($maintenance, VisibilityEventAction::Hidden, $admin, $reason, $category);
 
             $maintenance = $maintenance->fresh();
             $this->refreshOdometer($maintenance);
@@ -89,6 +100,7 @@ class MaintenancePublicVisibilityService
                 'hidden_from_public_at' => null,
                 'hidden_by_user_id' => null,
                 'hidden_reason' => null,
+                'hidden_reason_category' => null,
             ])->save();
 
             if ($wasHidden) {
@@ -112,12 +124,14 @@ class MaintenancePublicVisibilityService
         VisibilityEventAction $action,
         User $admin,
         ?string $reason = null,
+        ?SuppressionCategory $category = null,
     ): void {
         MaintenanceVisibilityEvent::create([
             'maintenance_id' => $maintenance->id,
             'action' => $action,
             'actor_user_id' => $admin->id,
             'reason' => $reason,
+            'reason_category' => $category,
             'occurred_at' => now(),
         ]);
     }

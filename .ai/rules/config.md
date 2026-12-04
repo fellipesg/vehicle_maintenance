@@ -10,6 +10,12 @@ paths:
 ## Legal copy lives in config/legal.php
 Terms and privacy are the single source in config/legal.php. Web /termos and /privacidade, the API legal endpoint, and the terms-scroll-accept widget all read that file. Bump terms_version (and privacy_version for the policy) when the substance of the text changes. The versions are dates shown as "em vigor desde" and stored on acceptance, so a cosmetic fix (the RevisaLog brand spelling, typos) keeps them.
 
+`removal_policy` e `removal_policy_version` moram no mesmo arquivo e alimentam `/politica-de-remocao`
+(.ai/rules/legal.md). Esse texto descreve o comportamento da supressão — quem remove, as três
+categorias, o 410 na conferência por código, a lápide no chassi, o que sai da conta do hodômetro —,
+então mudar o comportamento e não mudar o texto publica uma política falsa: as duas coisas andam no
+mesmo commit, com a versão.
+
 ## From address ignores SMTP_FROM_* leftovers
 mail.from.address reads only MAIL_FROM_ADDRESS (default noreply@revisalog.com.br). mail.from.name is RevisaLog. Do not fall back to SMTP_FROM_ADDRESS or SMTP_FROM_NAME — those Cloud leftovers still say Gmail / Vehicle Maintenance System and make suporte@ look like a self-send to the inbox (now Zoho).
 

@@ -44,6 +44,9 @@
                     <span class="font-medium text-foreground">{{ $event->action->label() }}</span>
                     @if($event->actor) · {{ $event->actor->name }}@endif
                     @if($event->occurred_at) · {{ $event->occurred_at->format('d/m/Y H:i') }}@endif
+                    @if($event->reason_category)
+                        <span class="block">{{ $event->reason_category->label() }}</span>
+                    @endif
                     @if(filled($event->reason))
                         <span class="block">{{ $event->reason }}</span>
                     @endif

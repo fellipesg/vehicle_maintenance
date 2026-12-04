@@ -6,6 +6,8 @@ paths:
   - 'app/Support/Vehicle/VehicleIdentifierVisibility.php'
   - 'app/Support/Vehicle/VehicleIdentifierMask.php'
   - 'app/Support/Workshop/WorkshopVehicleVisibility.php'
+  - 'app/Support/Suppression/**'
+  - 'resources/views/components/vehicle/removed-records.blade.php'
   - 'app/Http/Controllers/Web/Workshop/MaintenanceController.php'
   - 'app/Http/Controllers/Web/Workshop/InspectionController.php'
   - 'app/Support/Workshop/WorkshopVehicleStep.php'
@@ -161,6 +163,78 @@ trancá-la fora trancaria a correção.
 Sair da consulta pública é só com `hidden_from_public_at`, que agora **apenas a equipe** escreve
 (`MaintenancePublicVisibilityService`, via `admin.maintenances.hide`). O proprietário perdeu essa
 alavanca de propósito: era ela que permitia suprimir a retífica de motor antes de revender.
+
+## Código suprimido responde 410, não 404
+`/v/{código}` e `/laudo/{código}` respondem **410 Gone** com a página
+`resources/views/public/verification-removed.blade.php` quando o registro existe e a **equipe** o
+tirou de circulação. 404 fica para código que nunca existiu.
+
+O motivo não é purismo de status: o 404 daquela rota diz "nenhum documento corresponde a este
+código", e quem digita está com o documento na mão — ele lê "este documento é falso" ou "este site
+não confere nada". Nos dois casos uma supressão passa a lançar dúvida sobre todas as outras
+conferências, que é o contrário do que ela serve para fazer. Mesma escolha do PDF expirado
+(.ai/rules/pdfs.md: 410, não 404).
+
+A página diz que o código existiu, o **mês** em que saiu do ar e as três situações em que a equipe
+remove (`App\Enums\SuppressionCategory::hint()`, as frases vêm do enum). Não diz **qual** delas se
+aplica, nem mostra nada do documento (placa, chassi, veredito, emissor), nem o motivo escrito pela
+equipe, nem quem decidiu: mostrar isso seria republicar o que foi suprimido, ou publicar análise
+interna sobre um carro à venda. É `noindex`, como as outras páginas de conferência.
+
+**Duas exceções, e as duas importam:**
+
+- a OS do **fluxo antigo**, ocultada pelo proprietário (`hidden_from_public_at` com
+  `hidden_by_user_id` nulo), continua em 404 — `findTeamSuppressedMaintenance` exige
+  `hidden_by_user_id`, a mesma distinção que `Maintenance::scopeCountsTowardOdometer` faz
+  (.ai/rules/models.md). Dizer "a equipe removeu" ali seria falso, e anunciar que o registro existiu
+  republicaria parte do que o dono tirou: republicar aquilo é decisão de produto e jurídico, não de
+  uma página de conferência. No laudo não há essa exceção, porque `hidden_*` lá só é escrito pela
+  equipe;
+- a **oficina que assinou** o laudo continua recebendo 200 e o laudo inteiro, pelo `hiddenFrom($viewer)`
+  de sempre: é ela quem corrige o que emitiu.
+
+## A lápide no chassi conta a lacuna, e não insinua nada
+A ficha do veículo (`x-vehicle.detail`, todos os portais e a busca por identificador) e o PDF do
+histórico anotam, abaixo do resumo, "1 registro removido pela equipe em 12/2026" —
+`x-vehicle.removed-records`, com a conta em `App\Support\Suppression\HistoryGap`. O motivo é o mesmo
+do 410: suprimir muda o número de manutenções, o hodômetro e a faixa de procedência **sem explicação
+visível**, e "carro sem histórico" fica indistinguível de "histórico suprimido". Confiança em produto
+de procedência não vem de não haver lacuna; vem de a lacuna ser contabilizada. O comprador descobre
+sozinho de qualquer forma — o PDF que ele exportou ontem não bate com a ficha de hoje.
+
+O marcador mostra **a contagem e o mês da remoção mais recente**, e nada mais: não o registro, não a
+categoria, não o motivo escrito, não quem decidiu. Isso seria republicar o que foi tirado de
+circulação, ou publicar análise interna sobre um carro à venda. No lugar disso ele aponta a política
+de remoção (`legal.removals`, .ai/rules/legal.md), que é o que separa marcador de insinuação.
+
+O que entra na conta tem três condições, e cada uma tem teste próprio
+(`tests/Feature/SuppressionTombstoneTest.php`):
+
+- **só supressão da equipe**, com a exigência de ator identificado (`hidden_by_user_id` não nulo)
+  **só na OS** — ali ator nulo é o ocultar do fluxo antigo, que era do proprietário, e não é
+  atribuído à equipe, pela mesma razão do 404 na conferência por código. No laudo esse fluxo nunca
+  existiu (`hidden_*` só é escrito pelo `InspectionPublicVisibilityService`), então ator nulo é
+  supressão de equipe cujo admin foi excluído depois — a FK é `nullOnDelete` —, e exigir ator ali
+  esconderia uma lacuna que o 410 e o número da política continuam contando. É a mesma assimetria
+  que o backfill da trilha fez, e o `requiresTeamActor` de `HistoryGap::summarize()` é só isso;
+- **só categoria que deixa lacuna** (`SuppressionCategory::leavesGapInHistory`, derivada em
+  `leavingGapValues()` para a consulta) — registro lançado no chassi errado nunca foi daquele carro, e
+  marcar lacuna ali é ruído para quem compra e injustiça com quem vende. É por isso que a categoria
+  do motivo tinha de vir **antes** da lápide;
+- **categoria nula conta**, porque "não classificado" não afirma que a lacuna não existe. A única
+  categoria que dispensa o marcador afirma algo positivo ("este registro não era deste veículo"), e
+  isso alguém precisa ter afirmado.
+
+Onde ela **não** está: na API e, por consequência, no app Flutter. A ficha web (todos os portais e a
+busca) e o PDF do histórico cobrem quem está comprando hoje; levar a lápide para a API muda um
+contrato que o app espelha, e isso é mudança combinada entre os dois repositórios
+(.ai/rules/api.md), não efeito colateral de um componente novo. Quem for fazê-la começa por aqui.
+
+A conta é do **chassi**, não do leitor: ela não passa por `visibleInHistoryTo` nem pelo recorte de
+tenant, porque o número existe justamente para chegar a quem está comprando. Ela também não reusa as
+coleções da ficha nem do PDF — os redatores (`MaintenanceRedactor`, `InspectionRedactor`) tiram
+exatamente o registro suprimido, que é o que se quer contar —, e por isso é consulta própria, uma
+agregada por documento.
 
 ## Consulta pública de OS sem proprietário
 Busca pública, /v/{código} e PDF só mostram o mínimo (data, km, tipo, itens, oficina, selo) de OS pending/declined, nunca anexos nem descrição, e nada do que o proprietário ocultou (/v/ responde 404). A consulta por chassi da oficina (GET /api/v1/workshop/vehicles/lookup, throttle workshop-chassis-lookup) devolve só {id, has_owner:true} quando o carro tem dono.

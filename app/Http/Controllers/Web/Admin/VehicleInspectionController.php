@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Web\Admin;
 
+use App\Enums\SuppressionCategory;
 use App\Http\Controllers\Controller;
 use App\Models\VehicleInspection;
 use App\Services\Inspection\InspectionPublicVisibilityService;
@@ -9,6 +10,7 @@ use App\Support\VehiclePlateSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
@@ -62,9 +64,20 @@ class VehicleInspectionController extends Controller
      */
     public function hide(Request $request, VehicleInspection $inspection): RedirectResponse
     {
-        $data = $request->validate(['hidden_reason' => ['nullable', 'string', 'max:500']]);
+        // A categoria é obrigatória e o texto não: o texto explica o caso para quem lê a trilha, a
+        // categoria é o que o código pergunta depois (App\Enums\SuppressionCategory). Supressão sem
+        // categoria não poderia ser classificada mais tarde sem adivinhar o que a pessoa quis dizer.
+        $data = $request->validate([
+            'hidden_reason' => ['nullable', 'string', 'max:500'],
+            'hidden_reason_category' => ['required', Rule::enum(SuppressionCategory::class)],
+        ], [], ['hidden_reason_category' => 'categoria do motivo']);
 
-        $this->visibility->hide($inspection, $request->user(), $data['hidden_reason'] ?? null);
+        $this->visibility->hide(
+            $inspection,
+            $request->user(),
+            $data['hidden_reason'] ?? null,
+            SuppressionCategory::from($data['hidden_reason_category']),
+        );
 
         return back()->with('success', 'Laudo suprimido: fora do histórico e da conferência pública.');
     }

@@ -66,6 +66,18 @@ arquivo: roda de hora em hora (era diário) só para encurtar a brecha da URL as
 entregou pouco antes do vencimento (`download_url_expiry_minutes`, 60 min) e que resolve enquanto o
 arquivo existir.
 
+## A capa anota o que a equipe removeu deste chassi
+Abaixo das vistorias, a capa desenha a lápide da supressão quando ela existe: "1 registro removido
+pela equipe em 12/2026", sem nada do registro, apontando `revisalog.com.br/politica-de-remocao` em
+texto puro (como os outros endereços desta folha). O valor vem do exporter, em `removedRecords`
+(`App\Support\Suppression\HistoryGap::forVehicle`), e **não** das coleções da view: elas já passaram
+pelos redatores, que tiram justamente o registro suprimido. A view aceita a ausência da variável
+(`HistoryGap::empty()`), para as chamadas antigas em teste seguirem montando.
+
+O PDF é onde isso importa mais: é o arquivo que o comprador leva, e é a divergência entre "o que eu
+exportei" e "o que a ficha mostra hoje" que faz uma supressão silenciosa parecer adulteração
+(.ai/rules/public-lookup.md).
+
 ## A vistoria cautelar tem a própria página, e fica fora das contas da capa
 O PDF é o arquivo que o proprietário manda para quem está comprando, e é onde o laudo vale mais: ele
 chega a quem não tem conta e não vai abrir `/laudo/{código}`. A capa ganha o bloco **Vistorias

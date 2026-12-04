@@ -118,7 +118,11 @@ class PublicInspectionPageTest extends TestCase
                 'verification_code' => 'LDO-TEST-12',
             ]);
 
-        $this->get('/laudo/LDO-TEST-12')->assertNotFound();
+        // 410, e não 404: o código existiu, e "não encontrado" é lido como "o documento é falso" por
+        // quem está com o laudo na mão (tests/Feature/SuppressedCodeAnswersRemovedTest.php).
+        $this->get('/laudo/LDO-TEST-12')
+            ->assertStatus(410)
+            ->assertSee('Código removido');
 
         // É a oficina que corrige o que assinou: esconder dela o próprio laudo trancaria a correção.
         $this->actingAs($workshopUser->fresh())
