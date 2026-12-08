@@ -13,7 +13,14 @@ use App\Services\FcmService;
 
 /**
  * Quando um proprietário passa a ter um veículo com registros de oficina pendentes: notificação no
- * sino, e-mail e push (FCM). Falha do Firebase não derruba o vínculo.
+ * sino, e-mail e push (FCM).
+ *
+ * **Nenhum dos três avisos pode desfazer o que já foi gravado.** Os chamadores avisam depois do
+ * commit, e as notificações são ShouldQueue: tanto a falha do Firebase quanto um push de job
+ * recusado (fila fora do ar) estouram sobre um registro que já existe — e o erro faria quem gravou
+ * retentar e criar o segundo. Por isso o `notify()` e o push vão os dois em try/catch com
+ * `report()`: a resiliência é política deste serviço, não de cada chamador
+ * (.ai/rules/notifications.md).
  */
 class WorkshopRecordsArrivalNotifier
 {
@@ -43,7 +50,15 @@ class WorkshopRecordsArrivalNotifier
         }
 
         $notification = new WorkshopRecordRegisteredNotification($maintenance);
-        $owner->notify($notification);
+
+        // Mesma guarda do aviso de laudo: quem chama já commitou o registro, e a notificação é
+        // ShouldQueue — um push de job recusado estouraria **depois** do commit, quem gravou veria
+        // erro sobre um registro que já existe, e a retentativa criaria o segundo.
+        try {
+            $owner->notify($notification);
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
 
         try {
             app(FcmService::class)->sendToUser($owner->id, $notification->title(), $notification->body(), [
@@ -132,7 +147,15 @@ class WorkshopRecordsArrivalNotifier
         }
 
         $notification = new WorkshopRecordsPendingNotification($vehicle, $count);
-        $owner->notify($notification);
+
+        // Mesma guarda do aviso de laudo: quem chama já commitou o registro, e a notificação é
+        // ShouldQueue — um push de job recusado estouraria **depois** do commit, quem gravou veria
+        // erro sobre um registro que já existe, e a retentativa criaria o segundo.
+        try {
+            $owner->notify($notification);
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
 
         try {
             app(FcmService::class)->sendToUser($owner->id, $notification->title(), $notification->body(), [
