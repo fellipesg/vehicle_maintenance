@@ -5,6 +5,8 @@ paths:
   - app/Http/Controllers/Api/AuthController.php
   - app/Http/Resources/Api/V1/MaintenanceResource.php
   - app/Http/Resources/Api/V1/UserResource.php
+  - app/Http/Resources/Api/V1/WorkshopResource.php
+  - app/Support/Workshop/WorkshopStatusVisibility.php
   - app/Support/Maintenance/MaintenancePhotoUrls.php
   - app/Http/Resources/Api/V1/MaintenancePhotoResource.php
 ---
@@ -72,6 +74,27 @@ de notificações, que é como o dono sabe que uma oficina escreveu no carro del
 A oficina em análise (`workshops.status`, ver `.ai/rules/garage.md`) responde 403 em qualquer método
 de escrita da API, com `message` em inglês no envelope, igual à loja em análise: o app precisa mostrar
 a espera em vez de parecer quebrado.
+
+O 403 é o tratamento reativo — a pessoa só descobre a espera depois de preencher a OS inteira —,
+então a situação da análise também **vem no corpo**, com o mesmo vocabulário de
+`App\Enums\WorkshopStatus` e do admin (`pending` | `approved` | `rejected`), em duas chaves:
+`workshop_status` no `UserResource` (`GET /api/v1/me`, login e cadastro, que é o que o app guarda) e
+`status` no `WorkshopResource`. **`workshop_status` null é "conta de oficina que ainda não cadastrou
+a oficina"**, caso em que o portão deixa passar de propósito (não há o que conferir), e não "pode
+escrever": a chave existe com null justamente para o app não confundir esse estado com a ausência da
+chave.
+
+As duas chaves só existem para a conta dona da oficina e para o admin, e a régua mora num lugar só,
+`App\Support\Workshop\WorkshopStatusVisibility` — não repita a condição no resource. O
+`WorkshopResource` é o motivo de a régua não ser opcional: ele é **também** o diretório público
+(`GET /api/v1/workshops` e `/workshops/{id}` ficam fora do `auth:sanctum`, então o leitor é lido no
+guard com `viewerOf`) e viaja **aninhado** em `MaintenanceResource` como autor (`workshop`) e como
+selador (`verified_workshop`) de uma OS, onde quem lê é o proprietário do veículo — e o
+`UserResource` do autor da OS também chega lá (`MaintenanceController` carrega `user.workshop`). A
+situação é a resposta da equipe sobre o cadastro daquela empresa, não dado de diretório. A
+comparação é por `workshops.user_id`, e não por `tenant_id` como na `WorkshopPolicy`, porque dois
+nulos ficariam iguais. `tests/Feature/Api/WorkshopReviewStatusApiTest.php` guarda os dois lados; o
+portão em si continua em `tests/Feature/WorkshopApprovalGateTest.php`.
 
 ## Endereço é da empresa, não da conta (contrato com o app)
 A conta não tem endereço na web: `/conta` edita só nome, e-mail, senha e telefone, nos quatro
