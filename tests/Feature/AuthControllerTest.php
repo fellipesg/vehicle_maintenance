@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\Portal;
 use App\Enums\RegistrationSource;
+use App\Http\Requests\Api\V1\LoginRequest;
 use App\Mail\WelcomeUserMail;
 use App\Models\User;
 use App\Notifications\NewUserSignupAlertNotification;
@@ -13,6 +14,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -185,25 +187,40 @@ class AuthControllerTest extends TestCase
      * A regra `in:` do LoginRequest sai de `Portal::slugs()`: toda área que o enum conhece é uma
      * palavra que a API aceita. Sem isso a lista ficava escrita duas vezes, e a esquecida recusava
      * com 422 um portal que o web já abre.
+     *
+     * A checagem por portal roda **contra as regras**, não por HTTP, e o motivo é concreto: a rota
+     * leva `throttle:auth`, que é `Limit::perMinute(5)` na chave `login:<e-mail>|<ip>`
+     * (`AppServiceProvider::authRateLimitKey`). Um POST por slug gastava o balde inteiro com os
+     * quatro portais de hoje, e um `case` novo no enum empurrava o pedido seguinte para 429 — o
+     * teste quebraria com "esperava 422, veio 429" justamente na mão de quem adicionasse o portal,
+     * que é quem ele existe para ajudar. Fora que a entrada por cada portal já é coberta
+     * ponta a ponta por `test_can_login_via_matching_portal`, `test_admin_can_login_via_admin_portal`
+     * e `test_workshop_can_login_via_oficina_portal`; o que falta aqui é só o acoplamento
+     * enum ↔ regra.
      */
     public function test_every_portal_the_enum_knows_is_a_word_the_api_accepts(): void
     {
+        $rules = (new LoginRequest)->rules();
+
+        foreach (Portal::slugs() as $slug) {
+            $validator = Validator::make([
+                'email' => 'owner@example.com',
+                'password' => 'password123',
+                'portal' => $slug,
+            ], $rules);
+
+            $this->assertFalse(
+                $validator->errors()->has('portal'),
+                "A validação recusou o portal '{$slug}', que o enum conhece.",
+            );
+        }
+
+        // Uma requisição de verdade, para provar que a regra está ligada na rota e não só no
+        // arquivo: palavra que não é de portal nenhum continua sendo 422.
         User::factory()->asUser()->create([
             'email' => 'owner@example.com',
             'password' => bcrypt('password123'),
         ]);
-
-        foreach (Portal::slugs() as $slug) {
-            $response = $this->postJson('/api/v1/login', [
-                'email' => 'owner@example.com',
-                'password' => 'password123',
-                'portal' => $slug,
-            ]);
-
-            // 200 na área da conta, 403 nas outras — nunca 422, que é a validação recusando a
-            // própria palavra.
-            $this->assertContains($response->status(), [200, 403], "portal={$slug}");
-        }
 
         $this->postJson('/api/v1/login', [
             'email' => 'owner@example.com',
