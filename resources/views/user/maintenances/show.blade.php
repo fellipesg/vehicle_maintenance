@@ -23,11 +23,10 @@
             [$maintenance->maintenance_type],
         ]
         : [['Manutenções', route('user.maintenances.index')], [$maintenance->maintenance_type]];
-    $showDescription = collect([
-        $showVehicleName,
-        $showVehicle?->license_plate,
-        $maintenance->maintenance_date?->format('d/m/Y'),
-    ])->filter(fn ($part): bool => filled($part))->implode(' · ');
+    $showVehicleLabel = collect([$showVehicleName, $showVehicle?->license_plate])
+        ->filter(fn ($part): bool => filled($part))->implode(' · ');
+    $showDateLabel = $maintenance->maintenance_date?->format('d/m/Y');
+    $showHasDescription = filled($showVehicleLabel) || filled($showDateLabel);
     $showLockedNote = match (true) {
         $canUpdate || $canDelete => null,
         $maintenance->isVerified() => 'Registro com Selo da oficina: só a oficina que aplicou o selo pode alterar.',
@@ -42,9 +41,22 @@
     <x-ui.container size="lg" padded data-owner-page="maintenance">
         <x-ui.page-header
             :title="$maintenance->maintenance_type"
-            :description="$showDescription"
             :breadcrumbs="$showBreadcrumbs"
         >
+            @if ($showHasDescription)
+                <x-slot:description>
+                    {{-- O veículo vira link só para quem pode abrir a ficha (VehiclePolicy::view). --}}
+                    @if ($canViewVehicle && filled($showVehicleLabel))
+                        <a href="{{ route('user.vehicles.show', $showVehicle) }}" class="link" data-maintenance-vehicle-link>{{ $showVehicleLabel }}</a>
+                    @else
+                        {{ $showVehicleLabel }}
+                    @endif
+                    @if (filled($showVehicleLabel) && filled($showDateLabel))
+                        ·
+                    @endif
+                    {{ $showDateLabel }}
+                </x-slot:description>
+            @endif
             @if ($showLockedNote !== null)
                 <p class="flex items-start gap-1.5 text-sm text-muted-foreground" data-maintenance-locked>
                     <x-ui.icon name="lock-closed" class="mt-0.5 size-4 shrink-0" />

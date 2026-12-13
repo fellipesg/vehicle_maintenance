@@ -52,8 +52,11 @@ class MaintenanceController extends Controller
 
         if ($user->isWorkshop() && $user->workshop) {
             $query->where('workshop_id', $user->workshop->id);
-        } else {
+        } elseif ($user->isGarage() || $user->isWorkshop()) {
             $query->where('tenant_id', $user->tenant_id);
+        } else {
+            // Proprietário: só os veículos que ainda são dele (removido ou perdido sai da lista).
+            $query->where('tenant_id', $user->tenant_id)->onVehiclesCurrentlyOwnedBy($user);
         }
 
         if ($request->vehicle_id) {
