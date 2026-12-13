@@ -11,10 +11,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Apaga da produção o Jeep Compass 2018 de placa KZM7J89, um cadastro órfão com RENAVAM errado que
- * impede o dono (Dair) de cadastrar o carro de novo com o CRLV-e: o chassi e o RENAVAM corretos
- * esbarram nas travas de unicidade e na checagem de "veículo já existe". Sem o registro velho, ele
- * cadastra do zero.
+ * Apaga da produção um cadastro órfão de veículo com RENAVAM errado e sem chassi, que impede o dono de
+ * cadastrar o carro de novo com o CRLV-e: o RENAVAM correto esbarra na checagem de "veículo já
+ * existe". Sem o registro velho, ele cadastra do zero.
  *
  * O veículo é achado só pela placa (não consultamos a produção, então não há id), normalizada como o
  * app faz (VehiclePlateSearch::normalize) e comparada com a placa atual em `vehicles.license_plate`
@@ -23,14 +22,16 @@ use Illuminate\Support\Facades\Log;
  *
  * Trava que aborta tudo, antes de apagar qualquer coisa, se o veículo tiver história de verdade:
  * dono atual (`user_vehicles.is_current_owner`), manutenções, vistorias, consignações (ativas ou
- * encerradas), concessões de acesso (procuração) e mensagens de oficina enviadas a clientes. Isso
+ * encerradas) e concessões de acesso (procuração). Isso
  * garante também que a migration não leva a OS de ninguém: as manutenções de teste dele saem na
  * migration anterior (remove_demo_and_test_workshops, de 2026_12_13_120000), que roda antes desta pela
  * ordem do timestamp; se aquela não tiver sido implantada, a trava de manutenções aborta aqui.
  *
  * Apaga como o app (Api\VehicleController::destroy chama $vehicle->delete() quando não há OS): as FKs
  * levam em cascata os vínculos antigos (`user_vehicles` com is_current_owner falso), o histórico de
- * placas, as leituras de odômetro e as exportações de PDF, mas apagamos tudo isso à mão antes, e
+ * placas, as leituras de odômetro, as exportações de PDF e o registro de envio das mensagens de
+ * oficina (`workshop_message_dispatches`, só o controle de deduplicação dos lembretes mandados ao dono
+ * que removeu o carro), mas apagamos tudo isso à mão antes, e
  * também as notificações de banco que guardam o `vehicle_id` no payload, que a FK não alcança. O
  * banco muda numa transação só; os arquivos (capas paisagem, retrato e miniatura, e os PDFs
  * exportados) saem depois do commit, e falha ali vira aviso no log e arquivo órfão, nunca linha sem
@@ -77,7 +78,7 @@ return new class extends Migration
         DB::transaction(function () use ($vehicle): void {
             $this->deleteNotifications($vehicle->id);
 
-            foreach (['user_vehicles', 'vehicle_plates', 'vehicle_odometer_readings', 'vehicle_pdf_exports'] as $table) {
+            foreach (['user_vehicles', 'vehicle_plates', 'vehicle_odometer_readings', 'vehicle_pdf_exports', 'workshop_message_dispatches'] as $table) {
                 DB::table($table)->where('vehicle_id', $vehicle->id)->delete();
             }
 
@@ -125,7 +126,6 @@ return new class extends Migration
                 ->where('status', '!=', VehicleConsignment::STATUS_ACTIVE)
                 ->count(),
             'concessões de acesso (vehicle_access_grants)' => DB::table('vehicle_access_grants')->where('vehicle_id', $vehicle->id)->count(),
-            'mensagens de oficina (workshop_message_dispatches)' => DB::table('workshop_message_dispatches')->where('vehicle_id', $vehicle->id)->count(),
         ]);
 
         if ($found !== []) {

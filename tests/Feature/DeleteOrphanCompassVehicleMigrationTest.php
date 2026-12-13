@@ -219,12 +219,17 @@ class DeleteOrphanCompassVehicleMigrationTest extends TestCase
         $this->assertAbortsWithNothingDeleted($vehicle, 'vehicle_access_grants');
     }
 
-    public function test_aborts_when_there_are_workshop_messages(): void
+    public function test_deletes_the_workshop_message_dispatch_log_with_the_vehicle(): void
     {
         $vehicle = $this->orphanCompass();
-        WorkshopMessageDispatch::factory()->create(['vehicle_id' => $vehicle->id]);
+        $dispatch = WorkshopMessageDispatch::factory()->create(['vehicle_id' => $vehicle->id]);
+        $otherDispatch = WorkshopMessageDispatch::factory()->create();
 
-        $this->assertAbortsWithNothingDeleted($vehicle, 'workshop_message_dispatches');
+        $this->runMigration();
+
+        $this->assertModelMissing($vehicle);
+        $this->assertModelMissing($dispatch);
+        $this->assertModelExists($otherDispatch);
     }
 
     public function test_aborts_when_two_vehicles_share_the_plate(): void
