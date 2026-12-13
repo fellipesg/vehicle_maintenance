@@ -60,7 +60,7 @@ class VehicleIdentifierMaskingApiTest extends TestCase
         $this->assertMaskedIdentifiers($this->getJson("/api/v1/vehicles/{$vehicle->id}")->assertOk(), 'data');
     }
 
-    public function test_seller_sees_masked_numbers_in_the_records_they_declared_before_the_sale(): void
+    public function test_seller_no_longer_sees_the_records_they_declared_before_the_sale(): void
     {
         [$seller, $vehicle] = $this->ownerWithVehicle();
         $maintenance = Maintenance::factory()->declaredByOwner()->create([
@@ -73,8 +73,8 @@ class VehicleIdentifierMaskingApiTest extends TestCase
 
         $this->actingAsApiUser($seller);
 
-        $this->assertMaskedIdentifiers($this->getJson("/api/v1/maintenances/{$maintenance->id}")->assertOk(), 'data.vehicle');
-        $this->assertMaskedIdentifiers($this->getJson('/api/v1/maintenances')->assertOk(), 'data.0.vehicle');
+        $this->getJson("/api/v1/maintenances/{$maintenance->id}")->assertForbidden();
+        $this->getJson('/api/v1/maintenances')->assertOk()->assertJsonCount(0, 'data');
     }
 
     public function test_owner_gets_the_full_numbers_in_the_maintenance_list_and_detail(): void

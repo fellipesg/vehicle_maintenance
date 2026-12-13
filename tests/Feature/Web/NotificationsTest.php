@@ -3,6 +3,7 @@
 namespace Tests\Feature\Web;
 
 use App\Models\User;
+use App\Models\Vehicle;
 use App\Support\DocumentTitle;
 use App\Support\NotificationLink;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -22,23 +23,47 @@ class NotificationsTest extends TestCase
     public function test_owner_opens_the_vehicle_in_the_owner_portal(): void
     {
         $owner = User::factory()->asUser()->create();
-        $notification = $this->notify($owner, ['title' => 'Revisão dos 40.000 km', 'vehicle_id' => 42]);
+        $vehicle = Vehicle::factory()->create();
+        $this->attachVehicleToUser($owner, $vehicle);
+        $notification = $this->notify($owner, ['title' => 'Revisão dos 40.000 km', 'vehicle_id' => $vehicle->id]);
 
         $this->actingAs($owner)
             ->post(route('notifications.read', $notification->id))
-            ->assertRedirect(route('user.vehicles.show', 42));
+            ->assertRedirect(route('user.vehicles.show', $vehicle));
 
         $this->assertNotNull($notification->fresh()->read_at);
+    }
+
+    public function test_owner_who_no_longer_has_the_vehicle_is_not_sent_to_its_page(): void
+    {
+        $owner = User::factory()->asUser()->create();
+        $vehicle = Vehicle::factory()->create();
+        $this->attachVehicleToUser($owner, $vehicle);
+        $owner->vehicles()->updateExistingPivot($vehicle->id, ['is_current_owner' => false, 'sale_date' => now()]);
+        $notification = $this->notify($owner, ['title' => 'Revisão do carro vendido', 'vehicle_id' => $vehicle->id]);
+
+        $this->actingAs($owner)
+            ->from(route('notifications.index'))
+            ->post(route('notifications.read', $notification->id))
+            ->assertRedirect(route('notifications.index'));
+
+        $this->actingAs($owner)
+            ->get(route('notifications.index'))
+            ->assertOk()
+            ->assertSee('Revisão do carro vendido')
+            ->assertDontSee('Ver veículo');
     }
 
     public function test_dealer_opens_the_vehicle_in_the_stock(): void
     {
         $garage = User::factory()->asGarage()->create();
-        $notification = $this->notify($garage, ['title' => 'Revisão', 'vehicle_id' => 7]);
+        $vehicle = Vehicle::factory()->create();
+        $this->attachVehicleToUser($garage, $vehicle);
+        $notification = $this->notify($garage, ['title' => 'Revisão', 'vehicle_id' => $vehicle->id]);
 
         $this->actingAs($garage)
             ->post(route('notifications.read', $notification->id))
-            ->assertRedirect(route('garage.vehicles.show', 7));
+            ->assertRedirect(route('garage.vehicles.show', $vehicle));
     }
 
     public function test_workshop_is_never_sent_to_the_owner_vehicle_page(): void
@@ -114,9 +139,13 @@ class NotificationsTest extends TestCase
     public function test_index_distinguishes_unread_items_and_only_offers_the_vehicle_when_it_exists(): void
     {
         $owner = User::factory()->asUser()->create();
-        $withVehicle = $this->notify($owner, ['title' => 'Revisão do Onix', 'body' => 'Faltam 500 km.', 'vehicle_id' => 5]);
+        $onix = Vehicle::factory()->create();
+        $other = Vehicle::factory()->create();
+        $this->attachVehicleToUser($owner, $onix);
+        $this->attachVehicleToUser($owner, $other);
+        $withVehicle = $this->notify($owner, ['title' => 'Revisão do Onix', 'body' => 'Faltam 500 km.', 'vehicle_id' => $onix->id]);
         $this->notify($owner, ['title' => 'Aviso sem veículo']);
-        $read = $this->notify($owner, ['title' => 'Lida com veículo', 'vehicle_id' => 6]);
+        $read = $this->notify($owner, ['title' => 'Lida com veículo', 'vehicle_id' => $other->id]);
         $read->markAsRead();
 
         $response = $this->actingAs($owner)->get(route('notifications.index'))->assertOk();
@@ -129,7 +158,7 @@ class NotificationsTest extends TestCase
             ->assertSee('<span class="sr-only">Não lida: </span>Aviso sem veículo', false)
             ->assertDontSee('<span class="sr-only">Não lida: </span>Lida com veículo', false)
             ->assertSee('action="'.route('notifications.read', $withVehicle->id).'"', false)
-            ->assertSee('href="'.route('user.vehicles.show', 6, absolute: false).'"', false);
+            ->assertSee('href="'.route('user.vehicles.show', $other->id, absolute: false).'"', false);
 
         // Duas na página (a não lida com veículo e a lida com veículo) e uma no sino.
         $this->assertSame(3, substr_count($html, 'Ver veículo'));
@@ -181,7 +210,9 @@ class NotificationsTest extends TestCase
     public function test_bell_shows_one_unread_item_in_the_singular(): void
     {
         $owner = User::factory()->asUser()->create();
-        $this->notify($owner, ['title' => 'Revisão', 'vehicle_id' => 3]);
+        $vehicle = Vehicle::factory()->create();
+        $this->attachVehicleToUser($owner, $vehicle);
+        $this->notify($owner, ['title' => 'Revisão', 'vehicle_id' => $vehicle->id]);
 
         $this->actingAs($owner)
             ->get(route('user.dashboard'))

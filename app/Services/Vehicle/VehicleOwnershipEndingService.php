@@ -15,11 +15,13 @@ use Illuminate\Support\Facades\Log;
  *
  * O vínculo não é apagado: `is_current_owner` vira falso, `sale_date` recebe o dia, e ficam gravados
  * quem encerrou e o motivo. O histórico de manutenções continua no veículo (pertence ao chassi), e o
- * ex-dono continua vendo o que declarou, como acontece com quem vende. Sem outro dono atual, o veículo
+ * ex-dono deixa de ver as manutenções e perde os avisos do sino sobre o veículo, como quem o removeu da conta. Sem outro dono atual, o veículo
  * fica livre para ser vinculado de novo.
  */
 class VehicleOwnershipEndingService
 {
+    public function __construct(private readonly VehicleNotificationPurger $notificationPurger) {}
+
     /**
      * Encerra o vínculo atual de $owner com $vehicle. Devolve false quando $owner não é dono atual do
      * veículo (nada muda).
@@ -47,6 +49,8 @@ class VehicleOwnershipEndingService
             'vehicle_id' => $vehicle->id,
             'owner_id' => $owner->id,
         ]);
+
+        $this->notificationPurger->forget($vehicle, [$owner]);
 
         $owner->notify(new VehicleOwnershipEndedByTeamNotification($vehicle));
 

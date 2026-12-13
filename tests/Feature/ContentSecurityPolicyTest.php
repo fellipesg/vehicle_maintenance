@@ -256,7 +256,7 @@ class ContentSecurityPolicyTest extends TestCase
 
         $owner = User::factory()->asUser()->create();
         $vehicle = Vehicle::factory()->create();
-        $owner->vehicles()->attach($vehicle->id, ['terms_version' => config('legal.terms_version')]);
+        $this->attachVehicleToUser($owner, $vehicle);
 
         $maintenance = Maintenance::factory()->declaredByOwner()->create([
             'vehicle_id' => $vehicle->id,

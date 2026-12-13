@@ -127,7 +127,8 @@ class MaintenancePolicyTest extends TestCase
 
         $seller->vehicles()->updateExistingPivot($vehicle->id, ['is_current_owner' => false, 'sale_date' => now()]);
 
-        $this->assertTrue($seller->can('view', $invoice), 'Quem declarou ainda vê a nota.');
+        $this->assertFalse($seller->can('view', $invoice), 'Quem vendeu o carro deixa de ver a nota do histórico dele.');
+        $this->assertFalse($seller->can('view', $photo));
         $this->assertFalse($seller->can('delete', $invoice));
         $this->assertFalse($seller->can('delete', $photo));
     }
