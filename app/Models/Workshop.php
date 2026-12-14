@@ -8,6 +8,7 @@ use App\Observers\WorkshopObserver;
 use App\Support\AppStorage;
 use App\Support\DocumentMask;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -76,6 +77,33 @@ class Workshop extends Model
     public function isApproved(): bool
     {
         return $this->status === WorkshopStatus::Approved;
+    }
+
+    /**
+     * As oficinas que o produto **oferece**: o diretório (/usuario/oficinas e GET
+     * /api/v1/workshops) e os seletores de "declarar manutenção" do proprietário e do lojista.
+     *
+     * Fora fica a **recusada**. O portão (App\Http\Middleware\EnsureWorkshopApproved) trata de
+     * escrever; isto trata de ser anunciada, que é outra coisa: continuar listando quem a equipe
+     * olhou e recusou é o RevisaLog apresentando como oficina da rede exatamente quem ele negou — e
+     * pior, deixando escolhê-la como autora de uma declarada, o que a põe na fila de validação
+     * (App\Services\Maintenance\WorkshopReviewService) de um cadastro que não existe mais para o
+     * produto.
+     *
+     * **Em análise continua listada**, de propósito: ela está esperando a equipe, não foi recusada,
+     * e sem aprovação não escreve nada mesmo. Tirá-la puniria a espera e, no seletor, tiraria do
+     * proprietário o vínculo com a oficina onde o serviço de fato aconteceu.
+     *
+     * Vale para **listas**, não para a ficha de uma oficina que já tem registro: GET
+     * /api/v1/workshops/{id} e a relação `$maintenance->workshop` continuam resolvendo a recusada,
+     * senão o nome da oficina sumiria de uma OS que já está no histórico do chassi.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeListedPublicly(Builder $query): Builder
+    {
+        return $query->where('status', '!=', WorkshopStatus::Rejected->value);
     }
 
     /**

@@ -110,7 +110,7 @@ class MaintenanceController extends Controller
         return view('garage.maintenances.create', [
             'vehicles' => $vehicles->values(),
             'consignmentVehicles' => $consignmentVehicles->values(),
-            'workshops' => Workshop::query()->orderBy('name')->get(['id', 'name', 'city']),
+            'workshops' => Workshop::query()->listedPublicly()->orderBy('name')->get(['id', 'name', 'city']),
             'selectedVehicle' => $selectedVehicle,
             'mileage' => MaintenanceMileageContext::for($vehicles->values()),
         ]);
@@ -230,7 +230,10 @@ class MaintenanceController extends Controller
             return null;
         }
 
+        // Nome que só casa com oficina recusada não vira vínculo: a OS declarada fica com o
+        // nome digitado, sem autora da rede (Workshop::scopeListedPublicly).
         $matches = Workshop::query()
+            ->listedPublicly()
             ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
             ->when(filled($city), fn (Builder $query) => $query->whereRaw('LOWER(city) = ?', [mb_strtolower((string) $city)]))
             ->limit(2)

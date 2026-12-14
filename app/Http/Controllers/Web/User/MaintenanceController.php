@@ -356,6 +356,7 @@ class MaintenanceController extends Controller
     private function workshops(): Collection
     {
         return Workshop::query()
+            ->listedPublicly()
             ->orderBy('name')
             ->get(['id', 'name', 'neighborhood', 'city', 'state']);
     }

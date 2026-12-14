@@ -19,7 +19,9 @@ class WorkshopDirectoryController extends Controller
     {
         $search = $this->searchTerm($request);
 
+        // Recusada não é oferecida: Workshop::scopeListedPublicly diz por quê.
         $workshops = Workshop::query()
+            ->listedPublicly()
             ->when($search !== '', function ($query) use ($search): void {
                 $needle = '%'.mb_strtolower($search).'%';
 
