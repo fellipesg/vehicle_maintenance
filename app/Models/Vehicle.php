@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Observers\VehicleObserver;
 use App\Support\AppStorage;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\Gate;
 
+#[ObservedBy(VehicleObserver::class)]
 class Vehicle extends Model
 {
     use HasFactory;
@@ -161,7 +164,45 @@ class Vehicle extends Model
         $relation = $this->maintenances()->visibleInHistoryTo($viewer);
 
         if (! Gate::forUser($viewer)->allows('viewFullHistory', $this)) {
-            $relation->where('maintenances.tenant_id', $viewer->tenant_id);
+            // Lojista e oficina veem o que a própria conta registrou. O proprietário que já não é dono
+            // (removeu o carro, vendeu ou perdeu para outra conta) não vê nada: ver Maintenance::isVisibleInHistoryTo.
+            if ($viewer->isGarage() || $viewer->isWorkshop()) {
+                $relation->where('maintenances.tenant_id', $viewer->tenant_id);
+            } else {
+                $relation->whereRaw('1 = 0');
+            }
+        }
+
+        return $relation;
+    }
+
+    /**
+     * Vistorias cautelares deste veículo (laudos). Relação própria, e não um tipo de manutenção: o
+     * laudo afirma algo *sobre* o carro, e contá-lo como serviço inflaria o histórico que o produto
+     * vende (ver .ai/rules/inspections.md).
+     *
+     * @return HasMany<VehicleInspection, Vehicle>
+     */
+    public function inspections(): HasMany
+    {
+        return $this->hasMany(VehicleInspection::class)
+            ->orderByDesc('inspected_at')
+            ->orderByDesc('id');
+    }
+
+    /**
+     * Consulta dos laudos limitada ao que o usuário pode ler, pela mesma regra do histórico de
+     * manutenções: VehicleInspection::isVisibleInHistoryTo é esta regra resolvida em memória, para
+     * um laudo só, e é por ela que a policy autoriza. Mudar uma pede mudar a outra.
+     *
+     * @return HasMany<VehicleInspection, Vehicle>
+     */
+    public function inspectionsVisibleTo(User $viewer): HasMany
+    {
+        $relation = $this->inspections()->visibleInHistoryTo($viewer);
+
+        if (! Gate::forUser($viewer)->allows('viewFullHistory', $this)) {
+            $relation->where('vehicle_inspections.tenant_id', $viewer->tenant_id);
         }
 
         return $relation;
@@ -170,6 +211,15 @@ class Vehicle extends Model
     public function plates(): HasMany
     {
         return $this->hasMany(VehiclePlate::class);
+    }
+
+    /**
+     * O histórico do odômetro: uma linha por leitura, de qualquer origem. É daqui que sai o
+     * `current_kilometers` (ver App\Services\Vehicle\VehicleOdometerLog).
+     */
+    public function odometerReadings(): HasMany
+    {
+        return $this->hasMany(VehicleOdometerReading::class);
     }
 
     public function currentPlate(): HasOne
@@ -238,9 +288,18 @@ class Vehicle extends Model
         return blank($this->license_plate) && blank($this->renavam) && ! $this->hasCurrentOwner();
     }
 
+    /**
+     * Pré-carrega o histórico já limitado ao que este leitor pode ler — as duas metades dele.
+     *
+     * Os laudos entram junto, e não numa chamada separada, porque é a ficha inteira que fica
+     * desalinhada quando só uma metade é limitada: a consignação sem liberação mostraria as
+     * manutenções da própria loja e, logo abaixo, a vistoria cautelar de um carro cujo histórico
+     * ela não tem (ver .ai/rules/garage.md e .ai/rules/inspections.md).
+     */
     public function restrictHistoryTo(User $viewer): static
     {
         $this->setRelation('maintenances', $this->maintenancesVisibleTo($viewer)->get());
+        $this->setRelation('inspections', $this->inspectionsVisibleTo($viewer)->with('workshop')->get());
 
         return $this;
     }

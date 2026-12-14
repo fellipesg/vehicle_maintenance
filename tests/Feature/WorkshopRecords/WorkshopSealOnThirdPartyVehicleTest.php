@@ -150,12 +150,15 @@ class WorkshopSealOnThirdPartyVehicleTest extends TestCase
 
         [$owner, $vehicle] = $this->ownedVehicle();
 
+        // Alto o bastante para dominar o hodômetro, mas dentro do teto de plausibilidade do ano do
+        // veículo (.ai/rules/models.md): 9.999.999 km agora é recusado na entrada. O ano sai fixo de
+        // ownedVehicle() para esse teto não depender do sorteio do factory.
         $this->actingAs($this->workshopAccount())
-            ->post('/oficina/manutencoes', $this->payload(['kilometers' => 9_999_999]))
+            ->post('/oficina/manutencoes', $this->payload(['kilometers' => 300_000]))
             ->assertSessionHasNoErrors();
 
         $maintenance = Maintenance::firstOrFail();
-        $this->assertSame(9_999_999, $vehicle->fresh()->current_kilometers);
+        $this->assertSame(300_000, $vehicle->fresh()->current_kilometers);
 
         app(MaintenanceOwnerDecisionService::class)->dispute($maintenance, $owner, 'Nunca levei aqui.');
 
@@ -233,6 +236,35 @@ class WorkshopSealOnThirdPartyVehicleTest extends TestCase
     }
 
     /**
+     * Conta de oficina SEM linha em `workshops` não é oficina para o store da API: ela cai no
+     * Gate::authorize('addMaintenance'), que pede o veículo do próprio dono, e leva 403 no carro de
+     * terceiro. O store tinha um `if (! $user->workshop)` aninhado dentro de
+     * `if ($user->isWorkshop() && $user->workshop)` que nunca rodava — a condição externa já havia
+     * garantido a oficina. Este teste fixa quem responde o 403: o Gate, com a mensagem dele, e não
+     * um 'Workshop profile is required.' do ramo morto.
+     */
+    public function test_a_workshop_account_without_a_workshop_row_is_refused_by_the_gate(): void
+    {
+        [, $vehicle] = $this->ownedVehicle();
+
+        $workshopUser = $this->workshopAccount();
+        $workshopUser->workshop->delete();
+
+        $response = $this->actingAs($workshopUser->fresh())
+            ->postJson('/api/v1/maintenances', [
+                'vehicle_id' => $vehicle->id,
+                'maintenance_type' => 'Revisão geral',
+                'maintenance_date' => now()->toDateString(),
+                'kilometers' => 55_000,
+                'service_category' => 'mechanical',
+            ])
+            ->assertStatus(403);
+
+        $this->assertNotSame('Workshop profile is required.', $response->json('message'));
+        $this->assertSame(0, Maintenance::query()->count());
+    }
+
+    /**
      * @return array{0: User, 1: Vehicle}
      */
     private function ownedVehicle(): array
@@ -240,6 +272,12 @@ class WorkshopSealOnThirdPartyVehicleTest extends TestCase
         $vehicle = Vehicle::factory()->create([
             'license_plate' => self::PLATE,
             'chassis' => '9BWZZZ377VT004999',
+            // O ano decide o teto de plausibilidade do hodômetro (VehicleMileageService) e o factory
+            // o sorteia entre 2010 e o ano corrente: sem fixar, o teto deste veículo ia de 150.000 a
+            // 1.750.000 km, e o teste da contestação, que grava 300.000, era recusado nos dois anos
+            // mais novos do sorteio — intermitente em ~12% das rodadas. Dois anos atrás = três anos
+            // de vida = teto de 350.000 km, a mesma convenção de VehicleMileagePlausibilityTest.
+            'year' => now()->year - 2,
             'current_kilometers' => 10_000,
             'odometer_at_registration' => 10_000,
         ]);

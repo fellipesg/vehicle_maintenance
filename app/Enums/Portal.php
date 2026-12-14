@@ -3,6 +3,8 @@
 namespace App\Enums;
 
 use App\Models\User;
+use App\Support\Inspection\InspectionAccess;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -121,9 +123,13 @@ enum Portal: string
      */
     public static function dealerAwaitingApproval(?User $user): bool
     {
-        return $user !== null
-            && $user->isGarage()
-            && ! ($user->garage?->isApproved() ?? false);
+        if ($user === null || ! $user->isGarage()) {
+            return false;
+        }
+
+        $garage = self::relationOf($user, 'garage');
+
+        return ! ($garage?->isApproved() ?? false);
     }
 
     /**
@@ -137,7 +143,7 @@ enum Portal: string
             return false;
         }
 
-        $workshop = $user->workshop;
+        $workshop = self::relationOf($user, 'workshop');
 
         return $workshop !== null && ! $workshop->isApproved();
     }
@@ -151,6 +157,32 @@ enum Portal: string
     }
 
     /**
+     * Loja ou oficina da conta, com `loadMissing` e não `$user->garage`: o
+     * Model::preventLazyLoading está ligado fora de produção e isto roda no login, antes de
+     * qualquer tela carregar o cadastro — ali uma violação viraria 500 em vez de resposta.
+     *
+     * Relação já anexada em memória vale como está (é como alguns testes montam a conta), e conta
+     * ainda não gravada não tem o que consultar: sem chave, o eager load iria ao banco com `id 0`,
+     * que o lazy load evitava sozinho.
+     */
+    private static function relationOf(User $user, string $relation): ?Model
+    {
+        if ($user->relationLoaded($relation)) {
+            $loaded = $user->getRelation($relation);
+
+            return $loaded instanceof Model ? $loaded : null;
+        }
+
+        if ($user->getKey() === null) {
+            return null;
+        }
+
+        $value = $user->loadMissing($relation)->getRelation($relation);
+
+        return $value instanceof Model ? $value : null;
+    }
+
+    /**
      * A tela de cadastro que a conta em análise continua abrindo.
      */
     private static function profileRouteFor(?User $user): ?string
@@ -159,6 +191,69 @@ enum Portal: string
             self::dealerAwaitingApproval($user) => 'garage.profile.show',
             self::workshopAwaitingApproval($user) => 'workshop.profile.show',
             default => null,
+        };
+    }
+
+    /**
+     * Nome da área no mundo externo: o segmento das telas de entrada (`/login/usuario`) e o valor
+     * que o app manda em `portal` no POST /api/v1/login. São a mesma palavra de propósito — a
+     * escolha do hub do app vira o parâmetro da API e o caminho da tela web sem tradução no meio.
+     *
+     * Note que não é `$this->value`: ali ficam os valores de `users.user_type` ('user', 'garage',
+     * 'workshop'), que são de banco, não de interface.
+     */
+    public function slug(): string
+    {
+        return match ($this) {
+            self::Owner => 'usuario',
+            self::Dealer => 'lojista',
+            self::Workshop => 'oficina',
+            self::Admin => 'admin',
+        };
+    }
+
+    /**
+     * Todos os slugs, para quem precisa validar a palavra que chegou (a regra `in:` do
+     * `Api\V1\LoginRequest`). Derivar daqui é o que faz um `case` novo ser aceito nas duas pontas
+     * sem ninguém lembrar de uma segunda lista.
+     *
+     * @return list<string>
+     */
+    public static function slugs(): array
+    {
+        return array_map(fn (self $portal): string => $portal->slug(), self::cases());
+    }
+
+    /**
+     * O portal por slug, ou null quando a palavra não é de nenhum. Null em vez de exceção porque
+     * quem chama é a borda (o `portal` que o app manda), e palavra desconhecida tem de virar recusa
+     * — nunca um 500.
+     */
+    public static function fromSlug(?string $slug): ?self
+    {
+        foreach (self::cases() as $portal) {
+            if ($portal->slug() === $slug) {
+                return $portal;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Esta conta atende esta área? O Admin é a flag `is_admin`, e os outros são o `user_type`.
+     *
+     * O `match` é exaustivo de propósito, sem `default`: `case` novo no enum quebra aqui, que é o
+     * lugar certo para lembrar de decidir o que o papel novo compara. Quem recebe slug do mundo
+     * externo passa por `fromSlug` e já tratou o desconhecido antes de chegar aqui.
+     */
+    public function matches(User $user): bool
+    {
+        return match ($this) {
+            self::Owner => $user->isUser(),
+            self::Dealer => $user->isGarage(),
+            self::Workshop => $user->isWorkshop(),
+            self::Admin => $user->isAdmin(),
         };
     }
 
@@ -204,11 +299,22 @@ enum Portal: string
 
     /**
      * Destinos do menu principal, na ordem Início, objeto principal, registros e perfil. O Admin
-     * agrupa os itens (sidebar); os portais têm no máximo 5 itens soltos.
+     * agrupa os itens (sidebar).
+     *
+     * O teto dos portais é de **largura**, não de gosto: a topbar é uma linha só (logo · destinos ·
+     * ação principal · busca · sino · conta) com `flex-nowrap`, e em 1024px (o lg, onde ela aparece)
+     * sobram 557px para os destinos. Medido: os cinco itens antigos da oficina ocupavam 590px —
+     * "Minha oficina" já passava por cima da área do botão —, e com "Ordens de serviço" encurtado
+     * para "OS" (a palavra que o produto usa: "Nova OS", "OS registrada") os seis itens ocupam
+     * 574px. Antes de somar item, meça; rótulo longo custa mais que item.
+     *
+     * $user decide os itens que dependem da conta: Vistorias só aparece para quem pode emitir laudo
+     * (App\Support\Inspection\InspectionAccess), porque menu que leva a um 403 é oferta falsa
+     * (.ai/rules/features.md).
      *
      * @return list<array{label: string, route: string, icon: string, activePatterns: list<string>, fragment?: string}|array{label: string, items: list<array{label: string, route: string, icon: string, activePatterns: list<string>, fragment?: string}>}>
      */
-    public function navigation(): array
+    public function navigation(?User $user = null): array
     {
         return match ($this) {
             self::Owner => [
@@ -223,13 +329,16 @@ enum Portal: string
                 self::item('Manutenções', 'garage.maintenances.index', 'wrench-screwdriver', ['garage.maintenances.*']),
                 self::item('Minha loja', 'garage.profile.show', 'building-storefront', ['garage.profile.*']),
             ],
-            self::Workshop => [
+            self::Workshop => array_values(array_filter([
                 self::item('Início', 'workshop.dashboard', 'home', ['workshop.dashboard']),
-                self::item('Ordens de serviço', 'workshop.maintenances.index', 'clipboard-document', ['workshop.maintenances.*']),
+                self::item('OS', 'workshop.maintenances.index', 'clipboard-document', ['workshop.maintenances.*']),
+                InspectionAccess::allowsIssuing($user)
+                    ? self::item('Vistorias', 'workshop.inspections.index', 'document-text', ['workshop.inspections.*'])
+                    : null,
                 self::item('Validações', 'workshop.reviews.index', 'check-circle', ['workshop.reviews.*']),
                 self::item('Modelos de garantia', 'workshop.warranty-templates.index', 'shield-check', ['workshop.warranty-templates.*']),
                 self::item('Minha oficina', 'workshop.profile.show', 'building-storefront', ['workshop.profile.*']),
-            ],
+            ])),
             self::Admin => [
                 self::item('Visão geral', 'admin.dashboard', 'chart-bar', ['admin.dashboard']),
                 // Mapa é outra forma de ver um cadastro, não um destino do menu: a troca Lista | Mapa
@@ -243,10 +352,12 @@ enum Portal: string
                 ['label' => 'Frota', 'items' => [
                     self::item('Veículos', 'admin.vehicles.index', 'truck', ['admin.vehicles.*']),
                     self::item('Manutenções', 'admin.maintenances.index', 'wrench-screwdriver', ['admin.maintenances.*']),
+                    self::item('Vistorias', 'admin.inspections.index', 'clipboard-document', ['admin.inspections.*']),
                 ]],
                 ['label' => 'Conteúdo', 'items' => [
                     self::item('Artigos do blog', 'admin.blog.index', 'newspaper', ['admin.blog.index', 'admin.blog.create', 'admin.blog.edit']),
                     self::item('Categorias do blog', 'admin.blog.categories.index', 'tag', ['admin.blog.categories.*']),
+                    self::item('Comentários do blog', 'admin.blog.comments.index', 'chat-bubble-left-right', ['admin.blog.comments.*']),
                 ]],
                 ['label' => 'Catálogo', 'items' => [
                     self::item('Marcas e modelos', 'admin.brands.index', 'squares-2x2', ['admin.brands.*']),
@@ -304,7 +415,7 @@ enum Portal: string
             return $profile === null ? [] : [$profile];
         }
 
-        foreach ($this->navigation() as $entry) {
+        foreach ($this->navigation($request->user()) as $entry) {
             if (isset($entry['items'])) {
                 $groupItems = array_values(array_filter(array_map(
                     fn (array $item): ?array => self::resolveItem($item, $request),

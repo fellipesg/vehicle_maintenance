@@ -3,6 +3,7 @@
 namespace App\Services\Vehicle;
 
 use App\Models\User;
+use App\Models\UserVehicle;
 use App\Models\Vehicle;
 use App\Models\VehicleAccessGrant;
 use App\Notifications\VehicleClaimedByAnotherAccountNotification;
@@ -20,6 +21,9 @@ class VehicleOwnershipService
         private readonly CrlvExerciseValidator $exerciseValidator,
         private readonly VehiclePlateHistoryService $plateHistory,
         private readonly WorkshopRecordsArrivalNotifier $arrivalNotifier,
+        private readonly VehicleMileageService $mileage,
+        private readonly VehicleOdometerLog $odometerLog,
+        private readonly VehicleNotificationPurger $notificationPurger,
     ) {}
 
     /**
@@ -40,6 +44,13 @@ class VehicleOwnershipService
         if ($renavam === '' || $crvNumber === '') {
             throw new RuntimeException('RENAVAM e número do CRV são obrigatórios para o primeiro cadastro.');
         }
+
+        // O hodômetro do cadastro passa pelo teto de plausibilidade: ele vira
+        // odometer_at_registration, que é o piso de toda OS seguinte (VehicleMileageService).
+        $this->mileage->assertOdometerKilometers(
+            (int) ($vehicleData['current_kilometers'] ?? 0),
+            isset($vehicleData['year']) ? (int) $vehicleData['year'] : null,
+        );
 
         if ($chassis !== '' && Vehicle::findByChassis($chassis)) {
             throw new RuntimeException('Este veículo já está cadastrado. Envie o CRLV-e para vincular à sua conta.');
@@ -123,7 +134,11 @@ class VehicleOwnershipService
             ->where('users.id', '!=', $user->id)
             ->get();
 
-        $vehicle = DB::transaction(function () use ($user, $vehicle, $crlv, $existingLink) {
+        // Decidido antes da transação: ela zera is_current_owner de todos os vínculos, e depois
+        // disso todo veículo pareceria "sem dono".
+        $replaceIdentifiers = $this->isOwnerlessAndProvenByChassis($crlv, $vehicle);
+
+        $vehicle = DB::transaction(function () use ($user, $vehicle, $crlv, $existingLink, $replaceIdentifiers) {
             DB::table('user_vehicles')
                 ->where('vehicle_id', $vehicle->id)
                 ->update(['is_current_owner' => false]);
@@ -146,13 +161,13 @@ class VehicleOwnershipService
                 'chassis' => $crlv->chassis !== null && $crlv->chassis !== ''
                     ? Vehicle::normalizeChassis($crlv->chassis)
                     : $vehicle->chassis,
-                'renavam' => $this->renavamAfterClaim($vehicle, $crlv),
+                'renavam' => $this->renavamAfterClaim($vehicle, $crlv, $replaceIdentifiers),
             ]);
 
             if ($existingLink !== null) {
                 $user->vehicles()->updateExistingPivot(
                     $vehicle->id,
-                    $this->ownershipPivotAttributes($user, $crlv, 'owner') + ['sale_date' => null],
+                    $this->ownershipPivotAttributes($user, $crlv, 'owner') + UserVehicle::REOPENED_OWNERSHIP,
                 );
             } else {
                 $this->attachUserToVehicle($user, $vehicle, $crlv, 'owner');
@@ -160,6 +175,9 @@ class VehicleOwnershipService
 
             return $vehicle->fresh();
         });
+
+        // Os avisos do sino sobre o veículo saem antes do aviso da perda, que nunca entra na limpeza.
+        $this->notificationPurger->forget($vehicle, $previousOwners);
 
         if ($previousOwners->isNotEmpty()) {
             Notification::send($previousOwners, new VehicleClaimedByAnotherAccountNotification($vehicle));
@@ -181,6 +199,14 @@ class VehicleOwnershipService
      */
     public function claimUnclaimedWorkshopVehicle(User $user, Vehicle $vehicle, array $vehicleData): Vehicle
     {
+        if (isset($vehicleData['current_kilometers'])) {
+            $this->mileage->assertOdometerKilometers(
+                (int) $vehicleData['current_kilometers'],
+                (int) ($vehicleData['year'] ?? $vehicle->year),
+                $vehicle,
+            );
+        }
+
         $vehicle = DB::transaction(function () use ($user, $vehicle, $vehicleData): Vehicle {
             $updates = [];
             $plate = VehiclePlateSearch::normalize((string) ($vehicleData['license_plate'] ?? ''));
@@ -194,10 +220,6 @@ class VehicleOwnershipService
                 if (filled($vehicleData[$field] ?? null) && blank($vehicle->{$field})) {
                     $updates[$field] = $vehicleData[$field];
                 }
-            }
-
-            if (isset($vehicleData['current_kilometers'])) {
-                $updates['current_kilometers'] = max((int) $vehicleData['current_kilometers'], (int) $vehicle->current_kilometers);
             }
 
             if ($updates !== []) {
@@ -221,6 +243,21 @@ class VehicleOwnershipService
             return $vehicle->fresh();
         });
 
+        // O hodômetro que o proprietário informa ao assumir o carro vira **leitura** dele, e não
+        // escrita direta em `current_kilometers`. Gravar a coluna à mão punha aqui um número que a
+        // fonte da verdade não conhecia: bastava a oficina registrar depois uma OS com data
+        // anterior e km menor para o recálculo derrubar a coluna, e o número que o dono informou
+        // não existia em lugar nenhum para ser recuperado.
+        //
+        // O recálculo continua garantindo que isto não baixa o odômetro: se há OS que conta com km
+        // maior, ela ganha — o relato fica no histórico, como leitura, sem mandar na coluna.
+        if (isset($vehicleData['current_kilometers'])
+            && (int) $vehicleData['current_kilometers'] !== (int) $vehicle->current_kilometers) {
+            $this->odometerLog->recordOwnerReport($vehicle, (int) $vehicleData['current_kilometers'], $user);
+            $this->mileage->refreshCurrentKilometers($vehicle);
+            $vehicle = $vehicle->fresh();
+        }
+
         $this->arrivalNotifier->notify($user, $vehicle);
 
         return $vehicle;
@@ -229,14 +266,19 @@ class VehicleOwnershipService
     /**
      * RENAVAM do veículo criado pela oficina vem do CRLV-e no vínculo. Se outro veículo já usa esse
      * número, o vínculo para: não dá para repetir um RENAVAM e a equipe precisa conferir.
+     *
+     * Veículo que já tinha RENAVAM só o troca quando $replaceIdentifiers (sem dono e chassi inteiro
+     * igual, ver isOwnerlessAndProvenByChassis): o cadastro anterior pode ter sido digitado errado e
+     * o documento é a fonte. Com dono atual, ou com o mesmo RENAVAM, o do cadastro fica.
      */
-    private function renavamAfterClaim(Vehicle $vehicle, CrlvParseResult $crlv): ?string
+    private function renavamAfterClaim(Vehicle $vehicle, CrlvParseResult $crlv, bool $replaceIdentifiers = false): ?string
     {
-        if ($this->normalizeDigits((string) $vehicle->renavam) !== '') {
+        $stored = $this->normalizeDigits((string) $vehicle->renavam);
+        $renavam = $crlv->normalizedRenavam();
+
+        if ($stored !== '' && (! $replaceIdentifiers || $renavam === '' || Vehicle::renavamsMatch($renavam, $stored))) {
             return $vehicle->renavam;
         }
-
-        $renavam = $crlv->normalizedRenavam();
 
         if ($renavam === '') {
             return null;
@@ -249,6 +291,21 @@ class VehicleOwnershipService
         }
 
         return $renavam;
+    }
+
+    /**
+     * O veículo não tem dono atual e o CRLV-e traz o chassi inteiro, igual ao cadastrado. É a prova
+     * que dispensa RENAVAM e CRV iguais ao cadastro: o chassi não se digita por engano (tem 17
+     * caracteres e é o que o documento traz), e sem dono ninguém perde o carro para quem o reivindica.
+     */
+    private function isOwnerlessAndProvenByChassis(CrlvParseResult $crlv, Vehicle $vehicle): bool
+    {
+        $crlvChassis = $crlv->chassis !== null ? Vehicle::normalizeChassis($crlv->chassis) : '';
+        $vehicleChassis = $vehicle->chassis !== null ? Vehicle::normalizeChassis((string) $vehicle->chassis) : '';
+
+        return $crlvChassis !== ''
+            && $crlvChassis === $vehicleChassis
+            && ! $vehicle->hasCurrentOwner();
     }
 
     public function requestConsignmentAccess(
@@ -390,6 +447,12 @@ class VehicleOwnershipService
      * público: o chassi inteiro, igual ao cadastrado (a busca mostra só parte dele), o RENAVAM e,
      * quando o veículo tem, o número do CRV. Veículo sem chassi cadastrado precisa do CRV conferido;
      * sem chassi e sem CRV, o RENAVAM sozinho não basta.
+     *
+     * Exceção: veículo sem nenhum dono atual cujo chassi inteiro do CRLV-e é igual ao cadastrado (por
+     * exemplo, o que o dono removeu da conta e ficou com o histórico). O RENAVAM e o CRV cadastrados
+     * podem ter sido digitados errados, então divergir deles não barra: os do documento passam a ser
+     * os do veículo (renavamAfterClaim e o update de claimExisting). Com dono atual a conferência
+     * continua estrita.
      */
     private function assertCrlvProvesVehicle(CrlvParseResult $crlv, Vehicle $vehicle): void
     {
@@ -399,7 +462,7 @@ class VehicleOwnershipService
             throw new RuntimeException('O CRLV-e enviado não traz o chassi, e sem ele não dá para confirmar o veículo. Envie o PDF do CRLV-e digital exportado pela Carteira Digital de Trânsito.');
         }
 
-        $this->assertCrlvMatchesVehicle($crlv, $vehicle);
+        $this->assertCrlvMatchesVehicle($crlv, $vehicle, $this->isOwnerlessAndProvenByChassis($crlv, $vehicle));
 
         $vehicleChassis = $vehicle->chassis !== null ? Vehicle::normalizeChassis((string) $vehicle->chassis) : '';
         $vehicleCrv = $this->normalizeDigits((string) $vehicle->crv_number);
@@ -409,7 +472,7 @@ class VehicleOwnershipService
         }
     }
 
-    private function assertCrlvMatchesVehicle(CrlvParseResult $crlv, Vehicle $vehicle): void
+    private function assertCrlvMatchesVehicle(CrlvParseResult $crlv, Vehicle $vehicle, bool $identifiersMayDiffer = false): void
     {
         $crlvChassis = $crlv->chassis !== null ? Vehicle::normalizeChassis($crlv->chassis) : '';
         $vehicleChassis = $vehicle->chassis !== null ? Vehicle::normalizeChassis((string) $vehicle->chassis) : '';
@@ -426,11 +489,11 @@ class VehicleOwnershipService
             if ($crlvChassis === '' || $vehicleChassis === '' || $crlvChassis !== $vehicleChassis) {
                 throw new RuntimeException('O chassi do CRLV-e não confere com o veículo cadastrado.');
             }
-        } elseif (! Vehicle::renavamsMatch($crlv->normalizedRenavam(), $vehicleRenavam)) {
+        } elseif (! $identifiersMayDiffer && ! Vehicle::renavamsMatch($crlv->normalizedRenavam(), $vehicleRenavam)) {
             throw new RuntimeException('O RENAVAM do CRLV-e não confere com o veículo cadastrado.');
         }
 
-        if ($vehicle->crv_number && $crlv->normalizedCrvNumber() !== $this->normalizeDigits($vehicle->crv_number)) {
+        if (! $identifiersMayDiffer && $vehicle->crv_number && $crlv->normalizedCrvNumber() !== $this->normalizeDigits($vehicle->crv_number)) {
             throw new RuntimeException('O número do CRV do CRLV-e não confere com o veículo cadastrado.');
         }
     }

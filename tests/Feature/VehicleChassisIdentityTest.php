@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Requests\Api\V1\StoreVehicleRequest;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehiclePlate;
@@ -35,7 +36,25 @@ class VehicleChassisIdentityTest extends TestCase
             'terms_accepted' => true,
         ])->assertUnprocessable()
             ->assertJsonValidationErrors(['chassis'])
-            ->assertJsonPath('errors.chassis.0', 'Já existe um veículo com este chassi. Você pode vinculá-lo em Vincular veículo.');
+            ->assertJsonPath('errors.chassis.0', 'Já existe um veículo com este chassi. '.StoreVehicleRequest::ALREADY_REGISTERED_HINT);
+    }
+
+    public function test_duplicate_plate_points_the_buyer_to_the_crlv(): void
+    {
+        $this->actingAsApiUser();
+        Vehicle::factory()->create(['license_plate' => 'ABC1D23']);
+
+        $this->postJson('/api/v1/vehicles', [
+            'license_plate' => 'ABC1D23',
+            'renavam' => '99887766554',
+            'chassis' => '9BWZZZ377VT004251',
+            'brand' => 'Fiat',
+            'model' => 'Uno',
+            'year' => 2020,
+            'current_kilometers' => 1000,
+            'terms_accepted' => true,
+        ])->assertUnprocessable()
+            ->assertJsonPath('errors.license_plate.0', 'Esta placa já está cadastrada. '.StoreVehicleRequest::ALREADY_REGISTERED_HINT);
     }
 
     public function test_search_by_chassis_returns_matched_by(): void

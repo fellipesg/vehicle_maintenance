@@ -88,11 +88,11 @@
         <x-slot:head>
             <tr>
                 <th class="min-w-56" data-sort="nome">Oficina</th>
-                <th class="min-w-48">Análise</th>
+                <th class="min-w-56">Análise</th>
                 <th class="min-w-60" data-sort="cidade">Endereço</th>
-                <th class="text-right" data-sort="selos" data-sort-default="desc">Manutenções com selo</th>
+                <th class="text-right" data-sort="selos" data-sort-default="desc">Com selo</th>
                 <th>Localização</th>
-                <th>Fotos das manutenções</th>
+                <th class="min-w-32">Recursos</th>
                 <th class="text-right"><span class="sr-only">Ações</span></th>
             </tr>
         </x-slot:head>
@@ -103,6 +103,7 @@
                 $workshopStreet = collect([$workshop->street, $workshop->number])->filter(fn ($part) => filled($part))->implode(', ');
                 $workshopAddress = collect([$workshopStreet, $workshop->neighborhood])->filter(fn ($part) => filled($part))->implode(' — ');
                 $workshopIsOnMap = filled($workshop->latitude) && filled($workshop->longitude);
+                $workshopIssuesInspections = \App\Support\Inspection\InspectionAccess::isActiveFor($workshop);
             @endphp
             <tr data-workshop-row="{{ $workshop->id }}">
                 <th scope="row" class="font-medium">
@@ -128,6 +129,9 @@
                     @if(filled($workshop->review_notes))
                         <span class="block text-xs text-muted-foreground">{{ $workshop->review_notes }}</span>
                     @endif
+                    @unless($workshop->isApproved())
+                        @include('admin.workshops._review-actions', ['workshop' => $workshop])
+                    @endunless
                 </td>
                 <td class="text-muted-foreground">{{ $workshopAddress !== '' ? $workshopAddress : '—' }}</td>
                 <td class="text-right">{{ $formatCount((int) $workshop->sealed_maintenances_count) }}</td>
@@ -138,38 +142,57 @@
                         <x-ui.badge variant="warning" icon="exclamation-triangle">Sem coordenadas</x-ui.badge>
                     @endif
                 </td>
-                <td data-slot="maintenance-photos-status">
-                    @if(\App\Support\Maintenance\MaintenancePhotoAccess::isActiveFor($workshop))
-                        <x-ui.badge variant="success" icon="photo">Ligadas</x-ui.badge>
-                    @else
-                        <x-ui.badge variant="neutral">Desligadas</x-ui.badge>
-                    @endif
+                <td>
+                    <span class="block" data-slot="maintenance-photos-status">
+                        @if(\App\Support\Maintenance\MaintenancePhotoAccess::isActiveFor($workshop))
+                            <x-ui.badge variant="success" icon="photo">Fotos ligadas</x-ui.badge>
+                        @else
+                            <x-ui.badge variant="neutral">Fotos desligadas</x-ui.badge>
+                        @endif
+                    </span>
+                    {{-- A vistoria cautelar é ligada oficina por oficina, e é esta lista que mostra quem já emite. --}}
+                    <span class="mt-1 block" data-slot="vehicle-inspections-status" data-enabled="{{ $workshopIssuesInspections ? 'true' : 'false' }}">
+                        @if($workshopIssuesInspections)
+                            <x-ui.badge variant="success" icon="clipboard-document">Vistoria ligada</x-ui.badge>
+                        @else
+                            <x-ui.badge variant="neutral">Vistoria desligada</x-ui.badge>
+                        @endif
+                    </span>
                 </td>
-                <td class="py-2 text-right">
-                    <div class="flex flex-col items-stretch gap-2 lg:items-end">
-                        @if($workshop->status !== WorkshopStatus::Approved)
-                            <form method="POST" action="{{ route('admin.workshops.approve', $workshop) }}">
-                                @csrf
-                                <x-ui.button size="sm" type="submit" icon="check" loading-label="Aprovando…">Aprovar oficina</x-ui.button>
-                            </form>
-                        @endif
-
-                        @if($workshop->status !== WorkshopStatus::Rejected)
-                            <form method="POST" action="{{ route('admin.workshops.reject', $workshop) }}" class="flex flex-wrap items-center gap-2 lg:justify-end">
-                                @csrf
-                                <x-ui.input name="review_notes" placeholder="Motivo (opcional)" maxlength="1000" class="text-sm" :aria-label="'Motivo da recusa da oficina '.$workshop->name" />
-                                <x-ui.button variant="secondary" size="sm" type="submit" loading-label="Recusando…">Recusar</x-ui.button>
-                            </form>
-                        @endif
-                    </div>
-
+                <td class="text-right">
                     <x-admin.row-actions :label="'Ações para a oficina '.$workshop->name" :id="'oficina-'.$workshop->id.'-acoes'">
                         @if($workshop->user_id)
                             <x-ui.dropdown-item :href="route('admin.users.show', $workshop->user_id)" icon="user-circle">Abrir cadastro</x-ui.dropdown-item>
                         @endif
                         <x-ui.dropdown-item :href="route('admin.maintenances.index', ['oficina' => $workshop->id])" icon="wrench-screwdriver">Ver manutenções</x-ui.dropdown-item>
+                        {{--
+                            O interruptor da flag, na lista de quem emite. Desligar não apaga laudo: tira a
+                            emissão de novos. O `enabled` vai na própria URL porque <x-ui.dropdown-item>
+                            desenha só o botão de envio — campo escondido dentro de <button> é inválido e não
+                            seria enviado. O token e o método PUT continuam vindo do próprio componente.
+                        --}}
+                        <x-ui.dropdown-item
+                            :action="route('admin.workshops.vehicle-inspections', [$workshop, 'enabled' => $workshopIssuesInspections ? '0' : '1'])"
+                            method="PUT"
+                            icon="clipboard-document"
+                            :data-enabled="$workshopIssuesInspections ? 'true' : 'false'"
+                            data-slot="vehicle-inspections-action"
+                        >{{ $workshopIssuesInspections ? 'Desligar vistoria cautelar' : 'Ligar vistoria cautelar' }}</x-ui.dropdown-item>
                         @if($workshopIsOnMap)
                             <x-ui.dropdown-item :href="route('admin.maps.workshops')" icon="map">Ver no mapa</x-ui.dropdown-item>
+                        @endif
+                        @if($workshop->isApproved())
+                            {{-- Aprovada sai da coluna "Análise", mas a revogação continua aqui: oficina sem conta (user_id nulo) não tem outra tela. --}}
+                            <x-ui.dropdown-item separator />
+                            <x-ui.dropdown-item
+                                :action="route('admin.workshops.reject', $workshop)"
+                                icon="x-mark"
+                                variant="danger"
+                                data-confirm="A oficina perde o acesso à área da oficina e para de registrar e selar manutenções até ser aprovada de novo. A conta recebe o aviso por e-mail."
+                                :data-confirm-title="'Revogar a aprovação de '.$workshop->name.'?'"
+                                data-confirm-action-label="Revogar aprovação"
+                                data-confirm-variant="danger"
+                            >Revogar aprovação</x-ui.dropdown-item>
                         @endif
                     </x-admin.row-actions>
                 </td>

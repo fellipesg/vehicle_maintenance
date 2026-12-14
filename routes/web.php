@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Controllers\Web\AboutController;
 use App\Http\Controllers\Web\AccountController;
 use App\Http\Controllers\Web\AccountDeletionController;
 use App\Http\Controllers\Web\Admin\BlogCategoryController as AdminBlogCategoryController;
+use App\Http\Controllers\Web\Admin\BlogCommentController as AdminBlogCommentController;
 use App\Http\Controllers\Web\Admin\BlogPostController as AdminBlogPostController;
 use App\Http\Controllers\Web\Admin\ConsignmentController as AdminConsignmentController;
 use App\Http\Controllers\Web\Admin\DashboardController as AdminDashboardController;
@@ -14,35 +16,46 @@ use App\Http\Controllers\Web\Admin\OutreachController as AdminOutreachController
 use App\Http\Controllers\Web\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Web\Admin\VehicleBrandController as AdminVehicleBrandController;
 use App\Http\Controllers\Web\Admin\VehicleController as AdminVehicleController;
+use App\Http\Controllers\Web\Admin\VehicleInspectionController as AdminVehicleInspectionController;
+use App\Http\Controllers\Web\Admin\VehicleInspectionsFeatureController as AdminVehicleInspectionsFeatureController;
 use App\Http\Controllers\Web\Admin\VehicleModelController as AdminVehicleModelController;
 use App\Http\Controllers\Web\Admin\WorkshopController as AdminWorkshopController;
+use App\Http\Controllers\Web\AdsTxtController;
 use App\Http\Controllers\Web\Auth\PasswordResetController;
 use App\Http\Controllers\Web\AuthController;
+use App\Http\Controllers\Web\BlogCommentController;
 use App\Http\Controllers\Web\BlogController;
 use App\Http\Controllers\Web\BlogFeedController;
+use App\Http\Controllers\Web\ComparisonController;
 use App\Http\Controllers\Web\ConsignmentOwnerController;
 use App\Http\Controllers\Web\ContactController;
+use App\Http\Controllers\Web\CspReportController;
 use App\Http\Controllers\Web\Garage\DashboardController as GarageDashboardController;
 use App\Http\Controllers\Web\Garage\MaintenanceController as GarageMaintenanceController;
 use App\Http\Controllers\Web\Garage\ProfileController as GarageProfileController;
 use App\Http\Controllers\Web\Garage\VehicleController as GarageVehicleController;
 use App\Http\Controllers\Web\HomeController;
+use App\Http\Controllers\Web\InspectionReportController;
 use App\Http\Controllers\Web\InvoiceDownloadController;
 use App\Http\Controllers\Web\LegalController;
+use App\Http\Controllers\Web\LlmsTxtController;
 use App\Http\Controllers\Web\MaintenanceInviteController;
 use App\Http\Controllers\Web\MaintenancePhotoController;
 use App\Http\Controllers\Web\NotificationController;
 use App\Http\Controllers\Web\OutreachController;
 use App\Http\Controllers\Web\PublicVehicleController;
 use App\Http\Controllers\Web\SentryWebhookController;
+use App\Http\Controllers\Web\SignupController;
 use App\Http\Controllers\Web\SitemapController;
 use App\Http\Controllers\Web\User\DashboardController as UserDashboardController;
+use App\Http\Controllers\Web\User\InspectionDisputeController as UserInspectionDisputeController;
 use App\Http\Controllers\Web\User\MaintenanceController as UserMaintenanceController;
 use App\Http\Controllers\Web\User\VehicleController as UserVehicleController;
 use App\Http\Controllers\Web\User\VehiclePdfExportDownloadController;
 use App\Http\Controllers\Web\User\WorkshopDirectoryController;
 use App\Http\Controllers\Web\User\WorkshopRecordController as UserWorkshopRecordController;
 use App\Http\Controllers\Web\Workshop\DashboardController as WorkshopDashboardController;
+use App\Http\Controllers\Web\Workshop\InspectionController as WorkshopInspectionController;
 use App\Http\Controllers\Web\Workshop\MaintenanceController as WorkshopMaintenanceController;
 use App\Http\Controllers\Web\Workshop\MaintenanceInviteController as WorkshopMaintenanceInviteController;
 use App\Http\Controllers\Web\Workshop\MessageTemplateController as WorkshopMessageTemplateController;
@@ -57,13 +70,34 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', HomeController::class)->name('home');
 Route::get('/termos', [LegalController::class, 'terms'])->name('legal.terms');
 Route::get('/privacidade', [LegalController::class, 'privacy'])->name('legal.privacy');
+// O que a equipe remove do histórico, a pedido de quem, e quantos registros saíram nos últimos 12
+// meses. Página pública e indexável: política não declarada é lida como política arbitrária.
+Route::get('/politica-de-remocao', [LegalController::class, 'removals'])->name('legal.removals');
 Route::get('/blog', [BlogController::class, 'index'])->name('blog.index');
 Route::get('/blog/feed', BlogFeedController::class)->name('blog.feed');
 Route::get('/blog/categoria/{category}', [BlogController::class, 'category'])->name('blog.category');
 Route::get('/blog/{post}', [BlogController::class, 'show'])->name('blog.show');
+Route::get('/blog/{post}/comentar/{destination}', [BlogCommentController::class, 'enter'])
+    ->whereIn('destination', ['entrar', 'criar-conta'])
+    ->middleware('noindex')
+    ->name('blog.comments.enter');
+Route::post('/blog/{post}/comentarios', [BlogCommentController::class, 'store'])
+    ->middleware(['auth', 'throttle:blog-comments'])
+    ->name('blog.comments.store');
+Route::delete('/blog/comentarios/{comment}', [BlogCommentController::class, 'destroy'])
+    ->middleware('auth')
+    ->name('blog.comments.destroy');
+// Violações de CSP: o navegador manda sem sessão e sem token, e repete por recurso bloqueado,
+// então o balde é largo e a rota só grava no log. Ver config/security.php.
+Route::post('/csp-report', CspReportController::class)
+    ->middleware('throttle:csp-report')
+    ->name('csp-report');
 // Webhook do Sentry (Internal Integration): autenticado pela assinatura HMAC, sem CSRF.
 Route::post('/webhooks/sentry', SentryWebhookController::class)->middleware('throttle:60,1')->name('webhooks.sentry');
 Route::get('/sitemap.xml', SitemapController::class)->name('sitemap');
+Route::get('/llms.txt', LlmsTxtController::class)->name('llms');
+Route::get('/ads.txt', AdsTxtController::class)->name('ads.txt');
+Route::get('/sobre', AboutController::class)->name('about');
 Route::get('/contato', [ContactController::class, 'show'])->name('contact.show');
 Route::get('/para-oficinas', WorkshopLandingController::class)->name('workshops.landing');
 Route::get('/o/{token}', [OutreachController::class, 'click'])->middleware('throttle:search')->name('outreach.click');
@@ -108,6 +142,7 @@ Route::prefix('consignacao')->name('consignments.owner.')->middleware('throttle:
 });
 
 // Conferência pública do Selo da oficina: o campo para digitar o código (/verificar) e a página do QR (/v/).
+Route::get('/melhor-app-historico-manutencao-carro', ComparisonController::class)->name('guides.comparison');
 Route::get('/verificar', [\App\Http\Controllers\Web\PublicVerificationController::class, 'lookup'])
     ->middleware('throttle:search')
     ->name('verification.lookup');
@@ -118,31 +153,64 @@ Route::get('/v/{code}/sou-o-dono', [\App\Http\Controllers\Web\PublicVerification
     ->middleware('throttle:search')
     ->name('verification.claim');
 
+// Conferência pública do laudo de vistoria cautelar. Irmã de /v/{código} e com o mesmo balde: é o
+// que o comprador abre com o carro na frente. O código entra pelo mesmo campo (/verificar).
+Route::get('/laudo/{code}', [\App\Http\Controllers\Web\PublicInspectionController::class, 'show'])
+    ->middleware('throttle:search')
+    ->name('inspections.public');
+
 Route::middleware('guest')->group(function () {
-    Route::get('/login', [AuthController::class, 'showLoginHub'])->name('login');
-    Route::get('/login/admin', fn () => app(AuthController::class)->showLogin('admin'))->name('login.admin');
-    Route::get('/login/lojista', fn () => app(AuthController::class)->showLogin('lojista'))->name('login.lojista');
-    Route::get('/login/usuario', fn () => app(AuthController::class)->showLogin('usuario'))->name('login.usuario');
-    Route::get('/login/oficina', fn () => app(AuthController::class)->showLogin('oficina'))->name('login.oficina');
-    Route::post('/login/{portal}', [AuthController::class, 'login'])
-        ->whereIn('portal', ['admin', 'lojista', 'usuario', 'oficina'])
-        ->middleware('throttle:auth-web')
-        ->name('login.submit');
-    Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
-    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:auth-web');
+    Route::middleware('noindex')->group(function () {
+        Route::get('/login', [AuthController::class, 'showLoginHub'])->name('login');
+        Route::get('/login/admin', fn () => app(AuthController::class)->showLogin('admin'))->name('login.admin');
+        Route::get('/login/lojista', fn () => app(AuthController::class)->showLogin('lojista'))->name('login.lojista');
+        Route::get('/login/usuario', fn () => app(AuthController::class)->showLogin('usuario'))->name('login.usuario');
+        Route::get('/login/oficina', fn () => app(AuthController::class)->showLogin('oficina'))->name('login.oficina');
+        Route::post('/login/{portal}', [AuthController::class, 'login'])
+            ->whereIn('portal', ['admin', 'lojista', 'usuario', 'oficina'])
+            ->middleware('throttle:auth-web')
+            ->name('login.submit');
+        Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
+        Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:auth-web');
+
+        // Cadastro em etapas: perfil e e-mail, senha, dados do perfil. O balde é o `signup`, e não
+        // o `auth-web`: a etapa 1 é um oráculo de "este e-mail tem conta?" e a etapa 2 é tentativa
+        // de senha de uma conta que já existe — limites diferentes, e nenhum deles pode gastar a
+        // cota de login de quem só está se cadastrando (App\Providers\AppServiceProvider).
+        Route::get('/cadastro', [SignupController::class, 'start'])->name('signup.start');
+        Route::post('/cadastro', [SignupController::class, 'storeProfile'])
+            ->middleware('throttle:signup')
+            ->name('signup.profile');
+
+        Route::middleware('signup.step:started')->group(function (): void {
+            Route::get('/cadastro/senha', [SignupController::class, 'password'])->name('signup.password');
+            Route::post('/cadastro/senha', [SignupController::class, 'storePassword'])
+                ->middleware('throttle:signup')
+                ->name('signup.password.store');
+        });
+
+        Route::middleware('signup.step:password')->group(function (): void {
+            Route::get('/cadastro/dados', [SignupController::class, 'details'])->name('signup.details');
+            Route::post('/cadastro/dados', [SignupController::class, 'storeDetails'])
+                ->middleware('throttle:signup')
+                ->name('signup.details.store');
+        });
+
+        // Recuperação de senha (Password broker). O limite de tentativas fica no controller, com aviso em pt-BR.
+        Route::get('/esqueci-senha', [PasswordResetController::class, 'create'])->name('password.request');
+        Route::post('/esqueci-senha', [PasswordResetController::class, 'store'])->name('password.email');
+        Route::get('/redefinir-senha/{token}', [PasswordResetController::class, 'edit'])->name('password.reset');
+        Route::post('/redefinir-senha', [PasswordResetController::class, 'update'])->name('password.update');
+    });
+
+    // Landing de aquisição: continua indexável. O noindex fica só nas telas de conta.
     Route::get('/para-oficinas/cadastro', [WorkshopSignupController::class, 'show'])->name('workshops.signup');
     Route::post('/para-oficinas/cadastro', [WorkshopSignupController::class, 'store'])
         ->middleware('throttle:auth-web')
         ->name('workshops.signup.store');
-
-    // Recuperação de senha (Password broker). O limite de tentativas fica no controller, com aviso em pt-BR.
-    Route::get('/esqueci-senha', [PasswordResetController::class, 'create'])->name('password.request');
-    Route::post('/esqueci-senha', [PasswordResetController::class, 'store'])->name('password.email');
-    Route::get('/redefinir-senha/{token}', [PasswordResetController::class, 'edit'])->name('password.reset');
-    Route::post('/redefinir-senha', [PasswordResetController::class, 'update'])->name('password.update');
 });
 
-Route::middleware(['auth', 'tenant'])->group(function () {
+Route::middleware(['auth', 'noindex'])->group(function () {
     // Busca por identificador de quem está logado: mesmo balde da etapa 1 da OS, pela conta. No
     // `search` (por IP) a cota do portal era gasta por visitante da mesma rede.
     Route::get('/buscar-veiculo', [PublicVehicleController::class, 'search'])
@@ -156,6 +224,13 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::get('/notas-fiscais/{invoice}', InvoiceDownloadController::class)
         ->whereNumber('invoice')
         ->name('invoices.show');
+
+    // PDF do laudo de uma vistoria cautelar: mesma rota para Proprietário, Lojista e Oficina; quem
+    // pode abrir é a VehicleInspectionPolicy::viewReport (= showsFullReportTo, a mesma pergunta da
+    // redação), não quem tiver o link do arquivo.
+    Route::get('/laudos/{inspection}', InspectionReportController::class)
+        ->whereNumber('inspection')
+        ->name('inspections.report');
 
     // Foto de uma manutenção: mesma rota para Proprietário, Lojista e Oficina; quem pode abrir é a
     // MaintenancePhotoPolicy::view, não quem tiver o link do arquivo.
@@ -247,12 +322,31 @@ Route::middleware(['auth', 'tenant'])->group(function () {
             ->name('workshop-records.decide');
         // Contestar não exige CRLV-e: é a ação do dono sem o documento (ver o docblock de
         // MaintenanceOwnerDecisionService::dispute).
+        //
+        // As quatro rotas de contestação (OS e laudo) entram no balde `owner-disputes`, por conta:
+        // contestar manda e-mail para a caixa da oficina, e rota que dispara e-mail tem balde
+        // próprio (.ai/rules/abuse-guards.md). Um balde para as duas áreas de propósito — é a mesma
+        // política, como em `account-vehicle-search`.
         Route::post('/registros-de-oficinas/{maintenance}/contestar', [UserWorkshopRecordController::class, 'dispute'])
             ->whereNumber('maintenance')
+            ->middleware('throttle:owner-disputes')
             ->name('workshop-records.dispute');
         Route::delete('/registros-de-oficinas/{maintenance}/contestar', [UserWorkshopRecordController::class, 'withdrawDispute'])
             ->whereNumber('maintenance')
+            ->middleware('throttle:owner-disputes')
             ->name('workshop-records.dispute.withdraw');
+
+        // Contestar um laudo é a resposta do dono a uma afirmação sobre o carro dele, e sai da aba
+        // Vistorias da ficha — é lá que ele encontra o laudo. Como na OS, não exige CRLV-e
+        // (App\Services\Inspection\InspectionDisputeService).
+        Route::post('/vistorias/{inspection}/contestar', [UserInspectionDisputeController::class, 'store'])
+            ->whereNumber('inspection')
+            ->middleware('throttle:owner-disputes')
+            ->name('inspections.dispute');
+        Route::delete('/vistorias/{inspection}/contestar', [UserInspectionDisputeController::class, 'destroy'])
+            ->whereNumber('inspection')
+            ->middleware('throttle:owner-disputes')
+            ->name('inspections.dispute.withdraw');
     });
 
     Route::prefix('garagem')->middleware(['user.type:garage', 'garage.approved'])->name('garage.')->group(function () {
@@ -344,6 +438,29 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::delete('/manutencoes/{maintenance}', [WorkshopMaintenanceController::class, 'destroy'])
             ->whereNumber('maintenance')
             ->name('maintenances.destroy');
+        // Vistoria cautelar. A etapa 1 busca veículo por placa (?license_plate=) e por chassi
+        // (?chassis=), igual à Nova OS: mesmo balde da conta logada, não o `search`, que é por IP.
+        Route::get('/vistorias', [WorkshopInspectionController::class, 'index'])->name('inspections.index');
+        Route::get('/vistorias/nova', [WorkshopInspectionController::class, 'create'])
+            ->middleware('throttle:account-vehicle-search')
+            ->name('inspections.create');
+        // O laudo em PDF vem no formulário, então store e update entram no balde de upload.
+        Route::post('/vistorias', [WorkshopInspectionController::class, 'store'])
+            ->middleware('throttle:uploads')
+            ->name('inspections.store');
+        Route::get('/vistorias/{inspection}', [WorkshopInspectionController::class, 'show'])
+            ->whereNumber('inspection')
+            ->name('inspections.show');
+        Route::get('/vistorias/{inspection}/editar', [WorkshopInspectionController::class, 'edit'])
+            ->whereNumber('inspection')
+            ->name('inspections.edit');
+        Route::put('/vistorias/{inspection}', [WorkshopInspectionController::class, 'update'])
+            ->whereNumber('inspection')
+            ->middleware('throttle:uploads')
+            ->name('inspections.update');
+        Route::delete('/vistorias/{inspection}', [WorkshopInspectionController::class, 'destroy'])
+            ->whereNumber('inspection')
+            ->name('inspections.destroy');
         Route::get('/validacoes', [WorkshopReviewController::class, 'index'])->name('reviews.index');
         Route::post('/validacoes/{maintenance}/confirmar', [WorkshopReviewController::class, 'confirm'])
             ->whereNumber('maintenance')
@@ -368,8 +485,16 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::get('/usuarios', [AdminUserController::class, 'index'])->name('users.index');
         Route::get('/usuarios/{user}', [AdminUserController::class, 'show'])->name('users.show');
         Route::put('/usuarios/{user}/fotos-manutencao', [AdminMaintenancePhotosFeatureController::class, 'user'])->name('users.maintenance-photos');
+        // Quem emite laudo é escolha de um humano, oficina por oficina: ver
+        // App\Features\VehicleInspections e .ai/rules/features.md.
+        Route::put('/usuarios/{user}/vistoria-cautelar', [AdminVehicleInspectionsFeatureController::class, 'user'])->name('users.vehicle-inspections');
         Route::get('/veiculos', [AdminVehicleController::class, 'index'])->name('vehicles.index');
         Route::get('/veiculos/{vehicle}', [AdminVehicleController::class, 'show'])->name('vehicles.show');
+        // Desfazer um vínculo de propriedade é ação da equipe, com motivo: ver
+        // App\Services\Vehicle\VehicleOwnershipEndingService.
+        Route::post('/veiculos/{vehicle}/proprietarios/{user}/encerrar', [AdminVehicleController::class, 'endOwnership'])
+            ->whereNumber(['vehicle', 'user'])
+            ->name('vehicles.end-ownership');
         Route::get('/manutencoes', [AdminMaintenanceController::class, 'index'])->name('maintenances.index');
         // Ocultar da consulta pública é ação da equipe, não do proprietário: ver
         // App\Services\Maintenance\MaintenancePublicVisibilityService.
@@ -379,8 +504,18 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/manutencoes/{maintenance}/publicar', [AdminMaintenanceController::class, 'restore'])
             ->whereNumber('maintenance')
             ->name('maintenances.restore');
+        Route::get('/vistorias', [AdminVehicleInspectionController::class, 'index'])->name('inspections.index');
+        // Suprimir um laudo é ação da equipe, nunca do proprietário, que contesta: ver
+        // App\Services\Inspection\InspectionPublicVisibilityService.
+        Route::post('/vistorias/{inspection}/suprimir', [AdminVehicleInspectionController::class, 'hide'])
+            ->whereNumber('inspection')
+            ->name('inspections.hide');
+        Route::post('/vistorias/{inspection}/publicar', [AdminVehicleInspectionController::class, 'restore'])
+            ->whereNumber('inspection')
+            ->name('inspections.restore');
         Route::get('/oficinas', [AdminWorkshopController::class, 'index'])->name('workshops.index');
         Route::put('/oficinas/{workshop}/fotos-manutencao', [AdminMaintenancePhotosFeatureController::class, 'workshop'])->name('workshops.maintenance-photos');
+        Route::put('/oficinas/{workshop}/vistoria-cautelar', [AdminVehicleInspectionsFeatureController::class, 'workshop'])->name('workshops.vehicle-inspections');
         Route::post('/oficinas/{workshop}/aprovar', [AdminWorkshopController::class, 'approve'])->name('workshops.approve');
         Route::post('/oficinas/{workshop}/recusar', [AdminWorkshopController::class, 'reject'])->name('workshops.reject');
         Route::get('/prospeccao', [AdminOutreachController::class, 'index'])->name('outreach.index');
@@ -416,6 +551,10 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::get('/blog/novo', [AdminBlogPostController::class, 'create'])->name('blog.create');
         Route::post('/blog', [AdminBlogPostController::class, 'store'])->name('blog.store');
         Route::post('/blog/pre-visualizacao', [AdminBlogPostController::class, 'preview'])->name('blog.preview');
+        Route::get('/blog/comentarios', [AdminBlogCommentController::class, 'index'])->name('blog.comments.index');
+        Route::post('/blog/comentarios/{comment}/aprovar', [AdminBlogCommentController::class, 'approve'])->name('blog.comments.approve');
+        Route::post('/blog/comentarios/{comment}/ocultar', [AdminBlogCommentController::class, 'hide'])->name('blog.comments.hide');
+        Route::delete('/blog/comentarios/{comment}', [AdminBlogCommentController::class, 'destroy'])->name('blog.comments.destroy');
         Route::get('/blog/categorias', [AdminBlogCategoryController::class, 'index'])->name('blog.categories.index');
         Route::post('/blog/categorias', [AdminBlogCategoryController::class, 'store'])->name('blog.categories.store');
         Route::put('/blog/categorias/{category}', [AdminBlogCategoryController::class, 'update'])->name('blog.categories.update');

@@ -2,9 +2,12 @@
 
 namespace App\Models;
 
+use App\Enums\SuppressionCategory;
 use App\Enums\WarrantyScope;
 use App\Enums\WorkshopReviewStatus;
+use App\Observers\MaintenanceObserver;
 use App\Support\DisplayTime;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\Gate;
 
+#[ObservedBy(MaintenanceObserver::class)]
 class Maintenance extends Model
 {
     use HasFactory;
@@ -54,6 +58,7 @@ class Maintenance extends Model
             'is_manufacturer_required' => 'boolean',
             'verified_at' => 'datetime',
             'hidden_from_public_at' => 'datetime',
+            'hidden_reason_category' => SuppressionCategory::class,
             'owner_decided_at' => 'datetime',
             'owner_disputed_at' => 'datetime',
             'workshop_review_status' => WorkshopReviewStatus::class,
@@ -238,6 +243,22 @@ class Maintenance extends Model
     }
 
     /**
+     * Manutenções de veículos de que a conta é dona atual (user_vehicles.is_current_owner, no tenant
+     * dela), como VehiclePolicy::tenantOwnsVehicle. Quem removeu o carro ou o perdeu para outra conta
+     * deixa de listar o histórico dele.
+     *
+     * @param  Builder<Maintenance>  $query
+     * @return Builder<Maintenance>
+     */
+    public function scopeOnVehiclesCurrentlyOwnedBy(Builder $query, User $user): Builder
+    {
+        return $query->whereIn(
+            $query->getModel()->getTable().'.vehicle_id',
+            $user->currentVehicles()->getQuery()->select('vehicles.id'),
+        );
+    }
+
+    /**
      * Este registro aparece no histórico que este leitor vê deste veículo?
      *
      * É a forma em memória, para um registro só, da consulta que Vehicle::maintenancesVisibleTo
@@ -254,7 +275,13 @@ class Maintenance extends Model
             return false;
         }
 
-        if ($viewer->tenant_id !== null && $this->tenant_id === $viewer->tenant_id) {
+        // Lojista e oficina veem o que a própria conta registrou em qualquer veículo. A conta de
+        // proprietário não: sem o veículo (removido da conta, vendido ou assumido por outra conta) ela
+        // não vê mais as manutenções dele, que ficam com o chassi para o dono atual — cai em
+        // viewFullHistory logo abaixo.
+        if ($viewer->tenant_id !== null
+            && $this->tenant_id === $viewer->tenant_id
+            && ($viewer->isGarage() || $viewer->isWorkshop())) {
             return true;
         }
 
@@ -514,6 +541,21 @@ class Maintenance extends Model
     public function hiddenBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'hidden_by_user_id');
+    }
+
+    /**
+     * A trilha de supressão desta OS, da mais antiga para a mais nova.
+     *
+     * `hiddenBy` acima e `hidden_reason` descrevem só a supressão **corrente**, e devolver a OS à
+     * consulta zera as duas — obrigatoriamente, porque scopeCountsTowardOdometer lê
+     * `hidden_by_user_id`. Esta relação é onde o histórico sobrevive a isso, e é o que a tela do
+     * admin mostra (App\Services\Maintenance\MaintenancePublicVisibilityService).
+     *
+     * @return HasMany<MaintenanceVisibilityEvent, $this>
+     */
+    public function visibilityEvents(): HasMany
+    {
+        return $this->hasMany(MaintenanceVisibilityEvent::class)->inOrder();
     }
 
     /**

@@ -118,6 +118,24 @@
                             :inherited="$photosFeature['user'] ? 'pela conta' : null"
                         />
                     @endif
+                    @if($inspectionsFeature !== null)
+                        {{-- Vistoria cautelar só aparece em conta de oficina: proprietário e lojista não emitem laudo. --}}
+                        <x-admin.vehicle-inspections-toggle
+                            class="py-3 last:pb-0"
+                            :action="route('admin.users.vehicle-inspections', $user)"
+                            :enabled="$inspectionsFeature['user']"
+                            subject="a conta"
+                            :inherited="$inspectionsFeature['workshop'] ? 'pela oficina' : null"
+                        />
+                        <x-admin.vehicle-inspections-toggle
+                            class="py-3 last:pb-0"
+                            :action="route('admin.workshops.vehicle-inspections', $workshop)"
+                            :enabled="$inspectionsFeature['workshop']"
+                            subject="a oficina vinculada"
+                            :inherited="$inspectionsFeature['user'] ? 'pela conta' : null"
+                            :note="$workshop->isApproved() ? null : 'A oficina ainda não foi aprovada: sem aprovação, ligar aqui não libera a emissão.'"
+                        />
+                    @endif
                 </div>
             </x-ui.card>
         </x-ui.section>
@@ -134,9 +152,17 @@
                         <div class="flex items-start gap-4">
                             <x-ui.avatar :name="$workshop->name" :src="$workshop->logoUrl()" shape="square" size="lg" />
                             <dl class="grid min-w-0 flex-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-                                <div class="min-w-0 sm:col-span-2">
+                                <div class="min-w-0">
                                     <dt class="text-muted-foreground">Nome</dt>
                                     <dd class="font-semibold text-foreground">{{ $workshop->name }}</dd>
+                                </div>
+                                <div data-slot="workshop-review">
+                                    <dt class="text-muted-foreground">Situação</dt>
+                                    <dd><x-ui.badge :variant="$workshop->status->badgeVariant()">{{ $workshop->status->label() }}</x-ui.badge></dd>
+                                </div>
+                                <div class="min-w-0 sm:col-span-2">
+                                    <dt class="text-muted-foreground">CNPJ</dt>
+                                    <dd class="text-foreground tabular-nums">{{ $workshop->displayDocument() ?? 'Não informado' }}</dd>
                                 </div>
                                 <div class="min-w-0">
                                     <dt class="text-muted-foreground">Endereço</dt>
@@ -152,7 +178,16 @@
                                         @endif
                                     </dd>
                                 </div>
+                                @if(filled($workshop->review_notes))
+                                    <div class="min-w-0 sm:col-span-2">
+                                        <dt class="text-muted-foreground">Observação da análise</dt>
+                                        <dd class="text-foreground">{{ $workshop->review_notes }}</dd>
+                                    </div>
+                                @endif
                             </dl>
+                        </div>
+                        <div class="sm:max-w-md">
+                            @include('admin.workshops._review-actions', ['workshop' => $workshop])
                         </div>
                     </x-ui.card>
                 @else

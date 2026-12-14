@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Support\Maintenance\MaintenancePhotoAccess;
 use App\Support\Vehicle\VehicleIdentifierVisibility;
+use App\Support\Workshop\WorkshopStatusVisibility;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Collection;
@@ -23,7 +24,24 @@ class UserResource extends JsonResource
             'name' => $this->name,
             'email' => $this->email,
             'user_type' => $this->user_type,
-            'workshop_id' => $this->when($this->isWorkshop(), fn () => $this->workshop?->id),
+            // `loadMissing`, e não `$this->workshop`: o Model::preventLazyLoading está ligado fora
+            // de produção e a conta chega aqui direto do login, sem a oficina carregada — ali uma
+            // violação viraria 500 no lugar da resposta. O campo continua no contrato (não é
+            // `whenLoaded`): a oficina é carregada, não omitida.
+            'workshop_id' => $this->when(
+                $this->isWorkshop(),
+                fn () => $this->resource->loadMissing('workshop')->getRelation('workshop')?->id,
+            ),
+            // Situação da análise do cadastro da oficina ('pending' | 'approved' | 'rejected', o
+            // mesmo vocabulário de App\Enums\WorkshopStatus e do admin), para o app esconder as
+            // ações de escrita antes do formulário em vez de esperar o 403 do
+            // EnsureWorkshopApproved. null = conta de oficina que ainda não cadastrou a oficina,
+            // caso em que o portão também deixa passar (não há o que conferir). Só a própria conta
+            // e o admin leem: ver App\Support\Workshop\WorkshopStatusVisibility.
+            'workshop_status' => $this->when(
+                $this->isWorkshop() && $this->seesWorkshopStatus($request),
+                fn (): ?string => $this->resource->loadMissing('workshop')->getRelation('workshop')?->status?->value,
+            ),
             'tenant_id' => $this->tenant_id,
             'is_admin' => (bool) $this->is_admin,
             'phone' => $this->phone,
@@ -61,6 +79,16 @@ class UserResource extends JsonResource
         $viewer = $request->user();
 
         return $viewer === null || $viewer->is($this->resource);
+    }
+
+    /**
+     * A situação da análise da oficina é da conta dela e do admin. `isOwnAccount` cobre o login e o
+     * cadastro, onde a requisição ainda não tem usuário.
+     */
+    private function seesWorkshopStatus(Request $request): bool
+    {
+        return $this->isOwnAccount($request)
+            || WorkshopStatusVisibility::showsAccountTo(WorkshopStatusVisibility::viewerOf($request), $this->resource);
     }
 
     /**

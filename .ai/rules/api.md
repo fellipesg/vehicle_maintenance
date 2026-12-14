@@ -5,6 +5,8 @@ paths:
   - app/Http/Controllers/Api/AuthController.php
   - app/Http/Resources/Api/V1/MaintenanceResource.php
   - app/Http/Resources/Api/V1/UserResource.php
+  - app/Http/Resources/Api/V1/WorkshopResource.php
+  - app/Support/Workshop/WorkshopStatusVisibility.php
   - app/Support/Maintenance/MaintenancePhotoUrls.php
   - app/Http/Resources/Api/V1/MaintenancePhotoResource.php
 ---
@@ -22,6 +24,13 @@ The iOS app offers Google, Facebook, and X login, so Guideline 4.8 requires nati
 
 ## Login social pelo navegador desligado no app
 GET /api/v1/auth/{provider}/redirect responde 200 com success=false e error_code OAUTH_NOT_CONFIGURED enquanto services.mobile_oauth_enabled (MOBILE_OAUTH_ENABLED) for false, que é o padrão. O fluxo pelo navegador nunca devolvia o login ao app (sem deep link) e o GOOGLE_REDIRECT_URI de produção era localhost:8080. O Google entra pelo login nativo: POST /api/v1/auth/google recebe o id_token do google_sign_in e o GoogleIdTokenVerifier confere assinatura (JWKS do Google), emissor, audiência (services.google.token_audiences, o cliente Web 61844221484-b7jtd51c… do projeto vehicle-maintenance-a9e32, usado como serverClientId no app), validade e email_verified. Vincula por provider_id ou e-mail, como a Apple; vincular não apaga a foto do usuário.
+
+## Portal errado no login aponta a área certa (contrato com o app)
+`POST /api/v1/login` (e `/auth/google`, `/auth/apple`) responde 403 com `error_code: WRONG_PORTAL` e
+`data.portals` — `[{portal, label}]`, na ordem do hub do app — quando a senha está certa e o e-mail
+não tem conta naquele portal. A `message` em inglês é a mesma de sempre, de propósito: o app 1.x
+decide o que mostrar comparando essa string. E-mail sem conta nenhuma não ganha os campos novos.
+Espelha o `suggested_portal` do web; o mecanismo inteiro está em `.ai/rules/identity.md`.
 
 ## Registros de oficinas (contrato com o app)
 GET /api/v1/me/workshop-records?status=pending|all, POST /api/v1/maintenances/{id}/owner-decision {link, attach_files, hide_from_public}, GET /api/v1/workshop/vehicles/lookup?chassis=, POST /api/v1/workshop/vehicles, POST /api/v1/maintenances/{id}/invites/email|whatsapp, e pending_workshop_records_count em GET /api/v1/me. MaintenanceResource ganhou is_ownerless_record, owner_status (null em OS comum), attachments_status (null em OS comum) e hidden_from_public. Erros de decisão e convite voltam 422 com message em pt-BR.
@@ -65,6 +74,27 @@ de notificações, que é como o dono sabe que uma oficina escreveu no carro del
 A oficina em análise (`workshops.status`, ver `.ai/rules/garage.md`) responde 403 em qualquer método
 de escrita da API, com `message` em inglês no envelope, igual à loja em análise: o app precisa mostrar
 a espera em vez de parecer quebrado.
+
+O 403 é o tratamento reativo — a pessoa só descobre a espera depois de preencher a OS inteira —,
+então a situação da análise também **vem no corpo**, com o mesmo vocabulário de
+`App\Enums\WorkshopStatus` e do admin (`pending` | `approved` | `rejected`), em duas chaves:
+`workshop_status` no `UserResource` (`GET /api/v1/me`, login e cadastro, que é o que o app guarda) e
+`status` no `WorkshopResource`. **`workshop_status` null é "conta de oficina que ainda não cadastrou
+a oficina"**, caso em que o portão deixa passar de propósito (não há o que conferir), e não "pode
+escrever": a chave existe com null justamente para o app não confundir esse estado com a ausência da
+chave.
+
+As duas chaves só existem para a conta dona da oficina e para o admin, e a régua mora num lugar só,
+`App\Support\Workshop\WorkshopStatusVisibility` — não repita a condição no resource. O
+`WorkshopResource` é o motivo de a régua não ser opcional: ele é **também** o diretório público
+(`GET /api/v1/workshops` e `/workshops/{id}` ficam fora do `auth:sanctum`, então o leitor é lido no
+guard com `viewerOf`) e viaja **aninhado** em `MaintenanceResource` como autor (`workshop`) e como
+selador (`verified_workshop`) de uma OS, onde quem lê é o proprietário do veículo — e o
+`UserResource` do autor da OS também chega lá (`MaintenanceController` carrega `user.workshop`). A
+situação é a resposta da equipe sobre o cadastro daquela empresa, não dado de diretório. A
+comparação é por `workshops.user_id`, e não por `tenant_id` como na `WorkshopPolicy`, porque dois
+nulos ficariam iguais. `tests/Feature/Api/WorkshopReviewStatusApiTest.php` guarda os dois lados; o
+portão em si continua em `tests/Feature/WorkshopApprovalGateTest.php`.
 
 ## Endereço é da empresa, não da conta (contrato com o app)
 A conta não tem endereço na web: `/conta` edita só nome, e-mail, senha e telefone, nos quatro
@@ -147,3 +177,17 @@ sendo `POST /api/v1/invoices/upload`, que pede `ability:invoices:write` e `invoi
 Sem as fotos das manutenções na conta (flag por conta, features.md): POST /maintenances/{m}/photos responde 403; MaintenanceResource devolve `photos` vazio, `photos_count` 0 e `photos_locked` false (o campo continua existindo); a linha do tempo devolve `photos_count` 0, `photos_locked` false e `photo_preview` vazio; as rotas autorizadas respondem 403 e nenhuma URL assinada é emitida (uma URL já emitida vale até expirar, no máximo 20 minutos, porque a rota assinada não tem usuário). `attachments.photos` dos registros de oficina vira 0. A busca pública por placa (GET /vehicles/search/{identifier}) é a exceção documentada: segue com as fotos públicas, com ou sem o recurso.
 
 `GET /api/v1/me`, login e cadastro trazem `features: {"maintenance_photos": true|false}` em UserResource (só na própria conta, nunca no autor de uma OS aninhada), para o app esconder a interface. `export_include_photos` continua no payload, mas o PUT /me o recusa com 422 quando a conta não tem o recurso.
+
+## Cadastro pelo CRLV-e no app (contrato com o app)
+`POST /api/v1/vehicles/crlv` (multipart `crlv`, `throttle:uploads`) lê o PDF e responde `mode`
+(`new` | `claim` | `linked`), `ownership` (`owner` | `consignment`), `crlv_verification_token`,
+`vehicle` (os campos lidos, **sem** nome nem CPF/CNPJ do titular) e `existing_vehicle` (marca, modelo,
+ano e contagens, sem identificadores). A leitura fica no cache por 30 minutos, presa à conta
+(`App\Services\Crlv\CrlvApiImportStore`): é o `crlv_verification` do site sem sessão. O app nunca
+reenvia os dados do documento como prova; só o token.
+
+`new` grava em `POST /api/v1/vehicles` com o token: placa e RENAVAM do formulário precisam bater com o
+CRLV-e, o CRV vem só da leitura e a posse fica verificada (`registerNew`). `claim` confirma em
+`POST /api/v1/vehicles/crlv/claim` (`claimExisting`, mesma prova do site). Procuração não existe no
+app: `ownership: consignment` grava 422 com `VehicleCrlvMessages::POWER_OF_ATTORNEY_ON_WEB`. O token
+vale uma gravação. Sem o token, `POST /vehicles` segue como cadastro manual, sem verificar a posse.

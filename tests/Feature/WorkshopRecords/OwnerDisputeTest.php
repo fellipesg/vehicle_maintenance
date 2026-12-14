@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\WorkshopRecords;
 
+use App\Enums\SuppressionCategory;
 use App\Models\Maintenance;
 use App\Models\User;
 use App\Models\Vehicle;
@@ -354,7 +355,10 @@ class OwnerDisputeTest extends TestCase
         $admin = User::factory()->asAdmin()->create();
 
         $this->actingAs($admin)
-            ->post(route('admin.maintenances.hide', $record), ['hidden_reason' => 'Chassi de outro veículo.'])
+            ->post(route('admin.maintenances.hide', $record), [
+                'hidden_reason' => 'Chassi de outro veículo.',
+                'hidden_reason_category' => SuppressionCategory::WrongChassis->value,
+            ])
             ->assertRedirect();
 
         $record = $record->fresh();
@@ -396,7 +400,7 @@ class OwnerDisputeTest extends TestCase
             now()->toDateString(),
         );
 
-        $visibility->restore($record);
+        $visibility->restore($record, $admin);
 
         $this->assertSame(55_000, $vehicle->fresh()->current_kilometers);
     }
@@ -449,9 +453,11 @@ class OwnerDisputeTest extends TestCase
         $comOnzeRegistros = $this->ownershipQueriesOnTheApiList(expected: 11);
 
         // Dobrar a lista não move o número: a resposta de propriedade é por veículo, não por
-        // registro. Se escalasse por linha seriam 6 e 11 aqui — e, com per_page=100, cem.
-        $this->assertLessThanOrEqual(2, $comSeisRegistros, 'Uma consulta de propriedade por registro.');
-        $this->assertLessThanOrEqual(2, $comOnzeRegistros, 'A listagem cresce em consultas junto com os registros.');
+        // registro. Se escalasse por linha seriam 6 e 11 aqui — e, com per_page=100, cem. O teto
+        // inclui as duas consultas da própria listagem (a página e a contagem da paginação), que
+        // filtram pelos veículos de que a conta é dona atual.
+        $this->assertLessThanOrEqual(4, $comSeisRegistros, 'Uma consulta de propriedade por registro.');
+        $this->assertLessThanOrEqual(4, $comOnzeRegistros, 'A listagem cresce em consultas junto com os registros.');
     }
 
     /**

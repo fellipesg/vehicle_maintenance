@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 class BlogPost extends Model
@@ -38,12 +40,14 @@ class BlogPost extends Model
         'meta_description',
         'status',
         'published_at',
+        'comments_enabled',
     ];
 
     protected function casts(): array
     {
         return [
             'published_at' => 'datetime',
+            'comments_enabled' => 'boolean',
         ];
     }
 
@@ -60,6 +64,11 @@ class BlogPost extends Model
     public function author(): BelongsTo
     {
         return $this->belongsTo(User::class, 'author_id');
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(BlogComment::class);
     }
 
     /**
@@ -100,6 +109,25 @@ class BlogPost extends Model
             }
 
             return AppStorage::coversUrl($this->cover_photo_path);
+        });
+    }
+
+    /**
+     * Última alteração pública do texto: nunca anterior à publicação. Um post agendado nasce com
+     * updated_at do dia em que foi gravado, antes de published_at; dateModified e lastmod menores
+     * que a data de publicação são incoerentes.
+     */
+    protected function modifiedAt(): Attribute
+    {
+        return Attribute::get(function (): ?Carbon {
+            $updatedAt = $this->updated_at;
+            $publishedAt = $this->published_at;
+
+            if ($updatedAt === null || $publishedAt === null) {
+                return $updatedAt ?? $publishedAt;
+            }
+
+            return $updatedAt->greaterThan($publishedAt) ? $updatedAt : $publishedAt;
         });
     }
 

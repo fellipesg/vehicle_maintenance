@@ -101,7 +101,7 @@ class AdminFleetAndWorkshopListsTest extends TestCase
         $bySeals = $this->adminPage($this->actingAs($admin)->get(route('admin.workshops.index', ['ordenar' => 'selos', 'direcao' => 'desc'])));
         $first = $this->adminElement($bySeals, '//tbody/tr[1]');
         $this->assertStringContainsString('Oficina Mapa', $this->adminText($first));
-        $this->assertSame('3', $this->adminText($this->adminElement($bySeals, './td[@data-label="Manutenções com selo"]', $first)));
+        $this->assertSame('3', $this->adminText($this->adminElement($bySeals, './td[@data-label="Com selo"]', $first)));
         $this->assertStringContainsString('Recife', $this->adminText($this->adminElement($bySeals, './th[@scope="row"]', $first)));
 
         $items = [];

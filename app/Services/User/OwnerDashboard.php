@@ -15,7 +15,7 @@ use Illuminate\Support\Carbon;
 /**
  * Dados do Início do proprietário (/usuario/dashboard), montados no servidor com o mesmo escopo
  * da API: os veículos de que a conta é dona atual (User::currentVehicles(), como /api/v1/my-vehicles)
- * e as manutenções do tenant da conta (como /api/v1/maintenances).
+ * e as manutenções do tenant da conta nesses veículos (como /api/v1/maintenances).
  *
  * - KPIs com totais reais (não o tamanho de uma lista limitada).
  * - Próxima revisão: a mais próxima entre os veículos (VehicleMaintenanceReminderService).
@@ -94,13 +94,17 @@ class OwnerDashboard
     }
 
     /**
-     * Mesmo escopo de /api/v1/maintenances para o proprietário: o tenant da conta.
+     * Mesmo escopo de /api/v1/maintenances para o proprietário: o tenant da conta, só nos veículos
+     * de que ela é dona atual. Quem removeu o carro ou o perdeu para outra conta não o vê mais aqui;
+     * o histórico fica com o chassi para o dono atual.
      *
      * @return Builder<Maintenance>
      */
     public function maintenancesOf(User $user): Builder
     {
-        return Maintenance::query()->where('tenant_id', $user->tenant_id);
+        return Maintenance::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->onVehiclesCurrentlyOwnedBy($user);
     }
 
     /**

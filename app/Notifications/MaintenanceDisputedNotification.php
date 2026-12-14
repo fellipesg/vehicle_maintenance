@@ -63,6 +63,9 @@ class MaintenanceDisputedNotification extends Notification implements ShouldQueu
         }
 
         return $message
+            // Contestar marca e não esconde (.ai/rules/models.md): a OS continua em todas as
+            // superfícies, com a contestação à vista. O texto anterior prometia que ela saía de
+            // circulação — descrevia um produto que o RevisaLog deliberadamente não é.
             ->line('A OS continua na consulta pública e no histórico do chassi, agora com a ressalva "Contestada pelo proprietário", e o Selo da oficina não é revogado. O que muda é a quilometragem: ela deixa de contar para o hodômetro do veículo enquanto a contestação estiver aberta.')
             ->line('Se foi engano de digitação (chassi ou placa de outro veículo), corrija ou exclua a OS. Se o serviço foi feito mesmo, não altere nada: guarde a nota fiscal e a ordem de serviço, porque é com elas que a nossa equipe analisa o caso.')
             ->action('Abrir a OS', route('workshop.maintenances.show', $this->maintenance))

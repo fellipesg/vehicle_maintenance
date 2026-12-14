@@ -62,7 +62,7 @@ class UpdateVehicleRequest extends ApiFormRequest
     public function messages(): array
     {
         return [
-            'chassis.unique' => 'Já existe um veículo com este chassi. Você pode vinculá-lo em Vincular veículo.',
+            'chassis.unique' => 'Já existe outro veículo com este chassi. Confira o número no CRLV-e.',
         ];
     }
 }

@@ -13,6 +13,11 @@ class RegisterRequest extends ApiFormRequest
     {
         return [
             'name' => 'required|string|max:255',
+            // `unique:users` de propósito: a API **não** cria conta irmã. O cadastro web aceita um
+            // e-mail que já tem outro papel, pedindo a senha da identidade
+            // (App\Rules\MatchesIdentityPassword); aqui o app receberia "e-mail já cadastrado" sem
+            // ter como oferecer essa saída. Abrir isto é mudança de contrato e pede a tela antes —
+            // ver .ai/rules/identity.md, "O cadastro da API ainda não cria conta irmã".
             'email' => 'required|string|email|max:255|unique:users',
             'password' => 'required|string|min:8|confirmed',
             'user_type' => 'sometimes|in:user,workshop,garage',

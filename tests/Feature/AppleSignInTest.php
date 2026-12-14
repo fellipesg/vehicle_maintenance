@@ -184,7 +184,11 @@ class AppleSignInTest extends TestCase
             'email' => 'admin-try@privaterelay.appleid.com',
         ]));
 
-        $this->postApple($token, $rawNonce, ['portal' => 'admin'])->assertForbidden();
+        // Mesmo caso do Google: e-mail sem conta não ganha `data.portals`, nem vazio.
+        $this->postApple($token, $rawNonce, ['portal' => 'admin'])
+            ->assertForbidden()
+            ->assertJsonMissingPath('error_code')
+            ->assertJsonMissingPath('data');
 
         $this->assertDatabaseMissing('users', [
             'email' => 'admin-try@privaterelay.appleid.com',

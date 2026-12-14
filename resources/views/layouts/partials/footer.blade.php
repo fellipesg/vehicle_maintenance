@@ -12,11 +12,12 @@
             ['label' => 'Como funciona', 'href' => route('home').'#como-funciona'],
             ['label' => 'Procedência', 'href' => route('home').'#procedencia'],
             ['label' => 'Linha do tempo, busca e PDF', 'href' => route('home').'#produto'],
-            ['label' => 'Conferir selo da oficina', 'href' => route('verification.lookup')],
+            ['label' => 'Conferir selo ou laudo', 'href' => route('verification.lookup')],
             ['label' => 'App', 'href' => route('home').'#app'],
             ['label' => 'Preço', 'href' => route('home').'#preco'],
             ['label' => 'Perguntas frequentes', 'href' => route('home').'#faq'],
             ['label' => 'Blog', 'href' => route('blog.index')],
+            ['label' => 'Comparativo de apps', 'href' => route('guides.comparison')],
         ],
         'Conta' => [
             ['label' => 'Entrar', 'href' => route('login')],
@@ -31,6 +32,8 @@
         'Legal' => [
             ['label' => 'Termos de uso', 'href' => route('legal.terms')],
             ['label' => 'Privacidade', 'href' => route('legal.privacy')],
+            ['label' => 'Remoção de registros', 'href' => route('legal.removals')],
+            ['label' => 'Sobre o RevisaLog', 'href' => route('about')],
             ['label' => 'Contato', 'href' => route('contact.show')],
             ['label' => config('legal.support_email'), 'href' => 'mailto:'.config('legal.support_email')],
         ],

@@ -23,9 +23,19 @@
             'count' => $disputedMaintenanceCount,
             'icon' => 'exclamation-triangle',
             'title' => $pluralize($disputedMaintenanceCount, 'OS contestada', 'OS contestadas'),
-            'description' => 'O proprietário diz que o serviço não foi feito no carro dele. Fora da consulta pública enquanto isso.',
+            // Contestar marca, não esconde: a OS continua na consulta pública com a contestação à
+            // vista (.ai/rules/models.md). Quem tira de circulação é a equipe, aqui do lado.
+            'description' => 'O proprietário diz que o serviço não foi feito no carro dele. A OS segue à vista, com a contestação junto.',
             'href' => route('admin.maintenances.index', ['contestadas' => '1']),
             'action' => 'Ver contestadas',
+        ],
+        [
+            'count' => $disputedInspectionCount,
+            'icon' => 'exclamation-triangle',
+            'title' => $pluralize($disputedInspectionCount, 'laudo contestado', 'laudos contestados'),
+            'description' => 'O proprietário discorda da vistoria cautelar. O laudo segue à vista, com a contestação junto.',
+            'href' => route('admin.inspections.index', ['contestadas' => '1']),
+            'action' => 'Ver contestados',
         ],
         [
             'count' => $workshopsWithoutCoordinatesCount,
@@ -34,6 +44,14 @@
             'description' => 'Ficam fora do mapa e da busca por proximidade. Confira o endereço.',
             'href' => route('admin.workshops.index', ['localizacao' => 'sem-coordenadas']),
             'action' => 'Ver oficinas',
+        ],
+        [
+            'count' => $pendingCommentCount,
+            'icon' => 'chat-bubble-left-right',
+            'title' => $pluralize($pendingCommentCount, 'comentário pendente', 'comentários pendentes'),
+            'description' => 'Comentários com link no texto só aparecem no blog depois de aprovados.',
+            'href' => route('admin.blog.comments.index', ['status' => \App\Models\BlogComment::STATUS_PENDING]),
+            'action' => 'Ver pendentes',
         ],
         [
             'count' => $scheduledPostCount,
@@ -144,7 +162,7 @@
 
             <x-ui.section id="pendencias" title="Pendências" description="O que precisa de uma ação do admin.">
                 @if($pendingItems->isEmpty())
-                    <x-ui.empty-state icon="check-circle" title="Nada pendente" description="Todas as oficinas estão no mapa e o blog não tem rascunhos nem artigos agendados." />
+                    <x-ui.empty-state icon="check-circle" title="Nada pendente" description="Todas as oficinas estão no mapa e o blog não tem rascunhos, artigos agendados nem comentários pendentes." />
                 @else
                     <ul role="list" class="divide-y divide-border rounded-card border border-border bg-surface" data-slot="pending-items">
                         @foreach($pendingItems as $pendingItem)

@@ -6,12 +6,19 @@
        (busca pública, onde o H1 é "Buscar histórico de veículo").
     2. Capa hero (x-vehicle-cover, foto inteira).
     3. Resumo em x-ui.stat: Km atual, Próxima revisão (com barra), Procedência e Total em itens. O
-       chassi não se repete aqui.
-    4. Abas (x-ui.tabs, com #linha-do-tempo, #historico e #documentos na URL):
+       chassi não se repete aqui. Abaixo dele, x-vehicle.removed-records: a lápide do que a equipe
+       tirou deste chassi, quando há (App\Support\Suppression\HistoryGap).
+    4. Abas (x-ui.tabs, com #linha-do-tempo, #historico, #vistorias e #documentos na URL):
        - Linha do tempo: x-vehicle-timeline e, abaixo dela, os pontos de procedência e o filtro
          Todas / Selo da oficina / Declaradas (.ai/rules/theme.md e provenance.md).
        - Histórico: as manutenções na MESMA ordem da linha do tempo (da mais antiga para a mais
          recente), com o mesmo filtro; cada card leva ao detalhe da manutenção no portal.
+       - Vistorias: os laudos de vistoria cautelar (x-inspection.card), da mais recente à mais
+         antiga. A aba só existe quando há laudo: vazia em quase todo veículo, ela ensinaria a
+         ignorar as abas, e não há ação a oferecer no estado vazio — vistoria é algo que o
+         comprador encomenda, não algo que se registra por esta tela. Os laudos ficam fora das
+         contas de manutenção: um carro com três laudos e zero serviços não pode ler como "3
+         serviços" (.ai/rules/inspections.md).
        - Documentos: placa, RENAVAM, CRV, motor e o histórico de placas (x-ui.table empilhada).
 
     Filtro de procedência: botões com aria-pressed num <form method="get"> (x-ui.segmented
@@ -106,6 +113,36 @@
     // fotos das manutenções ligadas não as recebe; a busca pública (sem portal) segue com as públicas.
     $detailMaintenances = \App\Support\Maintenance\MaintenanceRedactor::redactAll($detailMaintenances, auth()->user(), publicLookup: $detailPortal === null);
 
+    // Vistorias cautelares: metade do histórico, e fora das contas de manutenção de propósito — um
+    // carro com três laudos e zero serviços não pode ler como "3 serviços" (.ai/rules/inspections.md).
+    // Mesma forma da coleção de cima: relação já carregada manda (Vehicle::restrictHistoryTo pode
+    // tê-la limitado), senão consulta aqui; e o redator tira o suprimido pela equipe e a prosa de
+    // quem não tem o histórico deste veículo.
+    $detailInspections = \App\Support\Inspection\InspectionRedactor::redactAll(
+        $vehicle->relationLoaded('inspections') ? $vehicle->inspections : $vehicle->inspections()->with('workshop')->get(),
+        auth()->user(),
+    );
+    $detailInspectionCount = $detailInspections->count();
+
+    // Contestar um laudo é do dono atual, e só na área dele: o lojista em consignação, a oficina e
+    // o admin veem a marca "Contestado pelo proprietário", que é informação de quem está comprando,
+    // mas não a ação. Quem responde é o serviço (InspectionDisputeService::canDispute), com o
+    // veículo já na mão para não consultar de novo por card — e ele confere tudo outra vez ao
+    // gravar, porque tela não autoriza nada.
+    $detailDisputeUrls = [];
+    $detailViewer = auth()->user();
+    if ($detailPortal === \App\Enums\Portal::Owner && $detailViewer !== null && $detailInspectionCount > 0) {
+        $detailDisputes = app(\App\Services\Inspection\InspectionDisputeService::class);
+
+        foreach ($detailInspections as $detailInspection) {
+            $detailInspection->setRelation('vehicle', $vehicle);
+
+            if ($detailDisputes->canDispute($detailViewer, $detailInspection)) {
+                $detailDisputeUrls[$detailInspection->id] = route('user.inspections.dispute', $detailInspection);
+            }
+        }
+    }
+
     $detailHistory = VehicleMaintenanceHistory::inTimelineOrder($detailMaintenances);
     $detailById = $detailHistory->keyBy('id');
     $detailTotal = $detailHistory->count();
@@ -167,6 +204,11 @@
         'Quilometragem no cadastro' => $vehicle->odometer_at_registration !== null ? $detailKm($vehicle->odometer_at_registration) : null,
     ], fn (mixed $value): bool => filled($value));
     $detailMonoDocuments = ['Placa atual', 'RENAVAM', 'Número do CRV', 'Número do motor'];
+    // A lápide da supressão: o que a equipe tirou deste chassi, contado e sem conteúdo. Consulta
+    // própria de propósito — as coleções acima já passaram pelos redatores, que tiram justamente o
+    // registro suprimido (App\Support\Suppression\HistoryGap).
+    $detailHistoryGap = \App\Support\Suppression\HistoryGap::forVehicle($vehicle);
+
     $detailHasActions = isset($actions) && ! \App\Support\UiProps::isBlank($actions);
     $detailHasNotice = isset($notice) && ! \App\Support\UiProps::isBlank($notice);
     $detailHasEmptyActions = isset($emptyActions) && ! \App\Support\UiProps::isBlank($emptyActions);
@@ -236,6 +278,8 @@
         />
     </div>
 
+    <x-vehicle.removed-records :gap="$detailHistoryGap" />
+
     @if ($detailHasNotice)
         <div data-slot="vehicle-detail-notice">{{ $notice }}</div>
     @endif
@@ -244,6 +288,9 @@
         <x-slot:tabs>
             <x-ui.tab target="linha-do-tempo" :active="true" icon="clock">Linha do tempo</x-ui.tab>
             <x-ui.tab target="historico" icon="wrench-screwdriver" :badge="$detailTotal" badge-label="manutenções">Histórico</x-ui.tab>
+            @if ($detailInspectionCount > 0)
+                <x-ui.tab target="vistorias" icon="clipboard-document" :badge="$detailInspectionCount" badge-label="vistorias">Vistorias</x-ui.tab>
+            @endif
             @if ($showDocuments)
                 <x-ui.tab target="documentos" icon="document-text">Documentos</x-ui.tab>
             @endif
@@ -349,6 +396,28 @@
                 @endif
             </x-ui.section>
         </x-ui.tab-panel>
+
+        @if ($detailInspectionCount > 0)
+            <x-ui.tab-panel id="vistorias">
+                <x-ui.section
+                    id="vistorias-cautelares"
+                    title="Vistorias cautelares"
+                    description="Da mais recente para a mais antiga. A vistoria afirma a condição do carro num dia; a manutenção registra o que foi feito nele."
+                    :heading-level="$detailSectionHeading"
+                >
+                    <ol role="list" class="space-y-3" aria-label="Vistorias cautelares, da mais recente à mais antiga" data-inspection-list>
+                        @foreach ($detailInspections as $inspection)
+                            <x-inspection.card
+                                :inspection="$inspection"
+                                as="li"
+                                :heading-level="$detailCardHeading"
+                                :dispute-url="$detailDisputeUrls[$inspection->id] ?? null"
+                            />
+                        @endforeach
+                    </ol>
+                </x-ui.section>
+            </x-ui.tab-panel>
+        @endif
 
         @if ($showDocuments)
             <x-ui.tab-panel id="documentos" class="space-y-6">

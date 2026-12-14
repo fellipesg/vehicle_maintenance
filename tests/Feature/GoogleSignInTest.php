@@ -82,8 +82,13 @@ class GoogleSignInTest extends TestCase
         $this->postGoogle($this->signToken($this->claims()), ['portal' => 'lojista'])->assertOk();
         $this->assertSame('garage', User::query()->where('email', 'ana@gmail.com')->value('user_type'));
 
+        // Sem conta no e-mail não há área a sugerir, e `data.portals` vazio contaria que o endereço
+        // não existe: o 403 sai pelado (ver Api\AuthController::wrongPortalResponse).
         $this->postGoogle($this->signToken($this->claims(['sub' => 'other', 'email' => 'novo@gmail.com'])), ['portal' => 'oficina'])
-            ->assertStatus(403);
+            ->assertStatus(403)
+            ->assertJsonPath('message', 'This account does not have access to this portal.')
+            ->assertJsonMissingPath('error_code')
+            ->assertJsonMissingPath('data');
         $this->assertDatabaseMissing('users', ['email' => 'novo@gmail.com']);
     }
 

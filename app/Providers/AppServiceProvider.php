@@ -3,14 +3,18 @@
 namespace App\Providers;
 
 use App\Database\PostgresConnection;
+use App\Models\BlogComment;
 use App\Models\Invoice;
 use App\Models\Maintenance;
 use App\Models\MaintenancePhoto;
 use App\Models\Vehicle;
+use App\Models\VehicleInspection;
 use App\Models\Workshop;
+use App\Policies\BlogCommentPolicy;
 use App\Policies\InvoicePolicy;
 use App\Policies\MaintenancePhotoPolicy;
 use App\Policies\MaintenancePolicy;
+use App\Policies\VehicleInspectionPolicy;
 use App\Policies\VehiclePolicy;
 use App\Policies\WorkshopPolicy;
 use App\Services\Maintenance\MaintenanceOwnerDecisionService;
@@ -24,6 +28,7 @@ use Illuminate\Foundation\Console\AboutCommand;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
@@ -56,6 +61,13 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureLocale();
 
+        // `nonce="@cspNonce"` nos scripts inline. Fora de um pedido web (console, teste de view
+        // isolada) sai vazio, e um `nonce` vazio não muda o comportamento da tag.
+        Blade::directive(
+            'cspNonce',
+            fn (): string => "<?php echo e(\App\Support\Security\ContentSecurityPolicy::nonce() ?? ''); ?>",
+        );
+
         MaintenancePhotoUrls::registerLocalTemporaryUrls(Storage::disk('public'));
 
         Model::preventLazyLoading(! $this->app->isProduction());
@@ -87,6 +99,27 @@ class AppServiceProvider extends ServiceProvider
                         'email' => $this->tooManyAttemptsMessage($headers),
                     ]),
         ));
+
+        /*
+         * Cadastro em etapas (/cadastro). Dois baldes, porque as etapas são ataques diferentes:
+         * a etapa 1 diz se um e-mail tem conta (enumeração, teto por aparelho) e a etapa 2 recebe
+         * tentativas da senha de uma conta que já existe (adivinhação, teto por e-mail e aparelho).
+         * O e-mail vem da sessão do fluxo: o formulário da senha não o reenvia.
+         *
+         * Balde próprio e não o `auth-web`: ali a chave cai em 'login:<e-mail>|<ip>' fora dos
+         * caminhos conhecidos, e um cadastro passaria a gastar a cota de login daquele e-mail.
+         */
+        RateLimiter::for('signup', function (Request $request): array {
+            $limits = [Limit::perMinute(5)->by('signup-ip|'.$request->ip())];
+
+            if ($request->routeIs('signup.password.store')) {
+                $email = Str::lower((string) ($request->session()->get('signup')['email'] ?? ''));
+
+                $limits[] = Limit::perMinute(5)->by('signup-password|'.$email.'|'.$request->ip());
+            }
+
+            return $limits;
+        });
 
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(60)->by(
             (string) ($request->user()?->id ?: $request->ip()),
@@ -169,6 +202,46 @@ class AppServiceProvider extends ServiceProvider
             Limit::perDay(5)->by('account-deletion-email|'.hash('sha256', Str::lower((string) $request->input('email', '')))),
         ]);
 
+        // Comentário do blog: quem responde pelo texto é a conta, não o IP (NAT, rede da oficina).
+        // 5 por minuto contra rajada e 30 por dia contra quem espalha spam devagar.
+        RateLimiter::for('blog-comments', fn (Request $request) => [
+            Limit::perMinute(5)->by('blog-comments|'.($request->user()?->id ?: $request->ip())),
+            Limit::perDay(30)->by('blog-comments-daily|'.($request->user()?->id ?: $request->ip())),
+        ]);
+
+        /*
+         * Contestar um registro de oficina (OS ou laudo de vistoria) dispara e-mail para a caixa da
+         * oficina, e a rota não tinha teto nenhum: cada POST regravava o motivo e mandava **outro**
+         * e-mail, então o dono atual de um veículo podia encher a caixa da oficina com um formulário
+         * de 500 caracteres livres. É o caso que .ai/rules/abuse-guards.md cobre ("rota que dispara
+         * e-mail tem balde próprio"), e o balde é só destas rotas — nunca dividido com as de busca
+         * ou de upload.
+         *
+         * A chave é a conta, não o IP: as quatro rotas exigem login, e num balde por IP a cota de
+         * quem tem conta é gasta por estranhos atrás do mesmo NAT (o defeito que levou
+         * /oficina/manutencoes/nova para `account-vehicle-search`). O IP fica de reserva, para o caso
+         * de a rota perder o `auth`.
+         *
+         * Um balde para as duas áreas de propósito, como em `account-vehicle-search`: é a mesma
+         * política — a resposta do proprietário a um registro de oficina —, e contestar por duas
+         * telas não dá duas cotas. Retirar entra junto porque retirar e contestar de novo é
+         * exatamente a sequência que repete o e-mail.
+         *
+         * Os limites são os do comentário do blog, que é o outro texto livre de conta logada: 5 por
+         * minuto contra rajada e 30 por dia contra quem insiste devagar. Uma contestação de verdade
+         * é um punhado na vida da conta; 30 por dia não alcança ninguém de boa-fé.
+         */
+        RateLimiter::for('owner-disputes', fn (Request $request) => [
+            Limit::perMinute(5)->by('owner-disputes|'.($request->user()?->id ?: $request->ip())),
+            Limit::perDay(30)->by('owner-disputes-daily|'.($request->user()?->id ?: $request->ip())),
+        ]);
+
+        // Relatório de CSP: o navegador manda um por recurso bloqueado, sem sessão, então o balde
+        // é largo de propósito — o teto existe para o log não virar alvo, não para frear a página.
+        RateLimiter::for('csp-report', fn (Request $request) => Limit::perMinute(120)->by(
+            'csp-report|'.$request->ip(),
+        ));
+
         if ($this->app->runningInConsole()) {
             $this->describeAbuseGuards();
         }
@@ -178,6 +251,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(MaintenancePhoto::class, MaintenancePhotoPolicy::class);
         Gate::policy(Workshop::class, WorkshopPolicy::class);
         Gate::policy(Invoice::class, InvoicePolicy::class);
+        Gate::policy(VehicleInspection::class, VehicleInspectionPolicy::class);
+        Gate::policy(BlogComment::class, BlogCommentPolicy::class);
 
         Storage::extend('s3', fn ($app, array $config) => $app['filesystem']->createS3Driver(
             StorageEndpointResolver::apply($config)
