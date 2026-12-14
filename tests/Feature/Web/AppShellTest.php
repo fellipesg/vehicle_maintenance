@@ -3,6 +3,7 @@
 namespace Tests\Feature\Web;
 
 use App\Models\User;
+use App\Models\Vehicle;
 use App\Support\DocumentTitle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
@@ -316,10 +317,12 @@ class AppShellTest extends TestCase
     public function test_notification_bell_has_accessible_name_and_only_links_vehicles_when_possible(): void
     {
         $owner = User::factory()->asUser()->create();
+        $vehicle = Vehicle::factory()->create();
+        $this->attachVehicleToUser($owner, $vehicle);
         $owner->notifications()->create([
             'id' => (string) Str::uuid(),
             'type' => 'App\\Notifications\\MaintenanceKmReminderNotification',
-            'data' => ['title' => 'Revisão dos 40.000 km', 'vehicle_id' => 123],
+            'data' => ['title' => 'Revisão dos 40.000 km', 'vehicle_id' => $vehicle->id],
         ]);
         $owner->notifications()->create([
             'id' => (string) Str::uuid(),

@@ -241,6 +241,8 @@ class MaintenanceDetailPartialTest extends TestCase
 
     private function actingAsViewerOf(Maintenance $maintenance): void
     {
-        $this->actingAs(User::factory()->asUser()->create(['tenant_id' => $maintenance->tenant_id]));
+        $viewer = User::factory()->asUser()->create(['tenant_id' => $maintenance->tenant_id]);
+        $this->attachVehicleToUser($viewer, $maintenance->vehicle);
+        $this->actingAs($viewer);
     }
 }

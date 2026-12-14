@@ -164,7 +164,13 @@ class Vehicle extends Model
         $relation = $this->maintenances()->visibleInHistoryTo($viewer);
 
         if (! Gate::forUser($viewer)->allows('viewFullHistory', $this)) {
-            $relation->where('maintenances.tenant_id', $viewer->tenant_id);
+            // Lojista e oficina veem o que a própria conta registrou. O proprietário que já não é dono
+            // (removeu o carro, vendeu ou perdeu para outra conta) não vê nada: ver Maintenance::isVisibleInHistoryTo.
+            if ($viewer->isGarage() || $viewer->isWorkshop()) {
+                $relation->where('maintenances.tenant_id', $viewer->tenant_id);
+            } else {
+                $relation->whereRaw('1 = 0');
+            }
         }
 
         return $relation;

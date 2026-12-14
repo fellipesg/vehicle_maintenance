@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\User;
+use App\Models\Vehicle;
 use Illuminate\Notifications\DatabaseNotification;
 
 /**
@@ -57,8 +58,9 @@ class NotificationLink
     }
 
     /**
-     * URL da ficha do veículo, ou null quando a notificação não cita veículo ou o portal da conta
-     * não tem ficha (oficina).
+     * URL da ficha do veículo, ou null quando a notificação não cita veículo, o portal da conta
+     * não tem ficha (oficina) ou a conta não pode abrir a ficha (VehiclePolicy::view): quem removeu o
+     * carro ou o perdeu para outra conta não recebe um "Ver veículo" que acaba em 403.
      *
      * Ordem: vehicle_id vira a rota da ficha do portal; sem ele, vale vehicle_url se for um caminho
      * deste site ("/usuario/veiculos/7" ou uma URL absoluta do mesmo host). Qualquer outro endereço é
@@ -78,6 +80,12 @@ class NotificationLink
         $vehicleId = $data['vehicle_id'] ?? null;
 
         if (is_numeric($vehicleId) && (int) $vehicleId > 0) {
+            $vehicle = Vehicle::query()->find((int) $vehicleId);
+
+            if ($vehicle === null || ! $user->can('view', $vehicle)) {
+                return null;
+            }
+
             return route($vehicleRoute, (int) $vehicleId, absolute: false);
         }
 

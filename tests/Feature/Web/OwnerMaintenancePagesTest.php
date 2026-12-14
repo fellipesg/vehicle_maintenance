@@ -343,12 +343,8 @@ class OwnerMaintenancePagesTest extends TestCase
         $buyer = $this->owner();
         $buyer->vehicles()->attach($vehicle->id, ['purchase_date' => now(), 'is_current_owner' => true, 'tenant_id' => $buyer->tenant_id]);
 
-        $xpath = $this->ownerPage($this->actingAs($seller)->get(route('user.maintenances.show', $maintenance)));
-
-        $this->assertNull($this->ownerButton($xpath, 'Editar'));
-        $this->assertSame(0, $xpath->query('//form[@action="'.route('user.maintenances.destroy', $maintenance).'"]')->length);
-        $this->assertStringContainsString('O veículo não está mais na sua conta', $this->ownerText($this->ownerElement($xpath, '//*[@data-maintenance-locked]')));
-
+        // Quem vendeu o carro deixa de ver o histórico dele: nem a página abre.
+        $this->actingAs($seller)->get(route('user.maintenances.show', $maintenance))->assertForbidden();
         $this->actingAs($seller)->get(route('user.maintenances.edit', $maintenance))->assertForbidden();
         $this->actingAs($seller)
             ->put(route('user.maintenances.update', $maintenance), [

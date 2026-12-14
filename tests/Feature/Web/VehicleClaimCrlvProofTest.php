@@ -2,14 +2,18 @@
 
 namespace Tests\Feature\Web;
 
+use App\Models\Maintenance;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Notifications\VehicleClaimedByAnotherAccountNotification;
 use App\Services\Crlv\CrlvParseResult;
 use App\Services\Crlv\CrlvPdfParser;
+use App\Services\User\OwnerDashboard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -207,6 +211,75 @@ class VehicleClaimCrlvProofTest extends TestCase
             ->assertSessionHasErrors(['vehicle' => 'Este veículo já está vinculado à sua conta.']);
 
         $this->assertTrue($this->isCurrentOwner($owner, $vehicle));
+    }
+
+    public function test_vehicle_without_a_current_owner_is_claimed_even_when_the_registered_renavam_differs(): void
+    {
+        Notification::fake();
+        $vehicle = $this->vehicle(['renavam' => '99999999999', 'crv_number' => '111111111111']);
+        $claimant = $this->account(null);
+
+        $this->claim($claimant, $this->crlv())->assertRedirect(route('user.vehicles.covers', $vehicle));
+
+        $this->assertTrue($this->isCurrentOwner($claimant, $vehicle));
+        $this->assertSame(self::RENAVAM, $vehicle->fresh()->renavam, 'O RENAVAM do CRLV-e substitui o cadastrado.');
+    }
+
+    public function test_vehicle_with_a_current_owner_still_rejects_a_renavam_mismatch(): void
+    {
+        Notification::fake();
+        [$owner, $vehicle] = $this->ownedVehicle(['renavam' => '99999999999']);
+        $claimant = $this->account(self::CRLV_OWNER_DOCUMENT);
+
+        $this->claim($claimant, $this->crlv())
+            ->assertSessionHasErrors(['vehicle' => 'O RENAVAM do CRLV-e não confere com o veículo cadastrado.']);
+
+        $this->assertStillOwnedBy($owner, $vehicle, $claimant);
+        $this->assertSame('99999999999', $vehicle->fresh()->renavam);
+    }
+
+    public function test_vehicle_without_a_current_owner_still_rejects_another_chassis_even_with_a_renavam_mismatch(): void
+    {
+        $vehicle = $this->vehicle(['renavam' => '99999999999']);
+        $claimant = $this->account(null);
+
+        $this->claim($claimant, $this->crlv(chassis: '9BWZZZ377VT009999'))
+            ->assertSessionHasErrors('vehicle');
+
+        $this->assertFalse($this->isCurrentOwner($claimant, $vehicle));
+        $this->assertSame('99999999999', $vehicle->fresh()->renavam);
+    }
+
+    public function test_previous_owner_loses_the_history_and_the_vehicle_notifications_but_is_told_about_the_loss(): void
+    {
+        Notification::fake();
+        [$seller, $vehicle] = $this->ownedVehicle();
+        $maintenance = Maintenance::factory()->declaredByOwner()->create([
+            'vehicle_id' => $vehicle->id,
+            'user_id' => $seller->id,
+            'tenant_id' => $seller->tenant_id,
+        ]);
+        $reminder = $seller->notifications()->create([
+            'id' => (string) Str::uuid(),
+            'type' => 'App\\Notifications\\MaintenanceKmReminderNotification',
+            'data' => ['vehicle_id' => $vehicle->id],
+        ]);
+        $unrelated = $seller->notifications()->create([
+            'id' => (string) Str::uuid(),
+            'type' => 'App\\Notifications\\MaintenanceKmReminderNotification',
+            'data' => ['vehicle_id' => $vehicle->id + 1000],
+        ]);
+        $buyer = $this->account(self::CRLV_OWNER_DOCUMENT);
+
+        $this->claim($buyer, $this->crlv())->assertSessionHasNoErrors();
+
+        $this->assertNull(DatabaseNotification::find($reminder->id));
+        $this->assertNotNull(DatabaseNotification::find($unrelated->id));
+        Notification::assertSentTo($seller, VehicleClaimedByAnotherAccountNotification::class);
+        $this->assertSame(0, app(OwnerDashboard::class)->maintenancesOf($seller)->count());
+        $this->actingAs($seller)->get(route('user.maintenances.show', $maintenance))->assertForbidden();
+        $this->actingAs($buyer)->get(route('user.maintenances.show', $maintenance))->assertOk();
+        $this->assertDatabaseHas('maintenances', ['id' => $maintenance->id]);
     }
 
     public function test_notice_to_the_previous_owner_does_not_identify_the_new_account(): void

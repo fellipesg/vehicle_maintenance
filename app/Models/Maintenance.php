@@ -243,6 +243,22 @@ class Maintenance extends Model
     }
 
     /**
+     * Manutenções de veículos de que a conta é dona atual (user_vehicles.is_current_owner, no tenant
+     * dela), como VehiclePolicy::tenantOwnsVehicle. Quem removeu o carro ou o perdeu para outra conta
+     * deixa de listar o histórico dele.
+     *
+     * @param  Builder<Maintenance>  $query
+     * @return Builder<Maintenance>
+     */
+    public function scopeOnVehiclesCurrentlyOwnedBy(Builder $query, User $user): Builder
+    {
+        return $query->whereIn(
+            $query->getModel()->getTable().'.vehicle_id',
+            $user->currentVehicles()->getQuery()->select('vehicles.id'),
+        );
+    }
+
+    /**
      * Este registro aparece no histórico que este leitor vê deste veículo?
      *
      * É a forma em memória, para um registro só, da consulta que Vehicle::maintenancesVisibleTo
@@ -259,7 +275,13 @@ class Maintenance extends Model
             return false;
         }
 
-        if ($viewer->tenant_id !== null && $this->tenant_id === $viewer->tenant_id) {
+        // Lojista e oficina veem o que a própria conta registrou em qualquer veículo. A conta de
+        // proprietário não: sem o veículo (removido da conta, vendido ou assumido por outra conta) ela
+        // não vê mais as manutenções dele, que ficam com o chassi para o dono atual — cai em
+        // viewFullHistory logo abaixo.
+        if ($viewer->tenant_id !== null
+            && $this->tenant_id === $viewer->tenant_id
+            && ($viewer->isGarage() || $viewer->isWorkshop())) {
             return true;
         }
 

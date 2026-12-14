@@ -19,6 +19,7 @@ class MaintenanceControllerTest extends TestCase
         $user = $this->actingAsApiUser();
         $otherUser = User::factory()->asUser()->create();
         $vehicle = Vehicle::factory()->create();
+        $this->attachVehicleToUser($user, $vehicle);
 
         Maintenance::factory()->count(2)->create([
             'vehicle_id' => $vehicle->id,
@@ -42,6 +43,8 @@ class MaintenanceControllerTest extends TestCase
         $user = $this->actingAsApiUser();
         $vehicle1 = Vehicle::factory()->create();
         $vehicle2 = Vehicle::factory()->create();
+        $this->attachVehicleToUser($user, $vehicle1);
+        $this->attachVehicleToUser($user, $vehicle2);
 
         Maintenance::factory()->count(2)->create([
             'vehicle_id' => $vehicle1->id,
@@ -137,6 +140,7 @@ class MaintenanceControllerTest extends TestCase
     {
         $user = $this->actingAsApiUser();
         $vehicle = Vehicle::factory()->create();
+        $this->attachVehicleToUser($user, $vehicle);
         $maintenance = Maintenance::factory()->create([
             'vehicle_id' => $vehicle->id,
             'user_id' => $user->id,
@@ -353,6 +357,7 @@ class MaintenanceControllerTest extends TestCase
     {
         $user = $this->actingAsApiUser();
         $vehicle = Vehicle::factory()->create();
+        $this->attachVehicleToUser($user, $vehicle);
 
         Maintenance::factory()->create([
             'vehicle_id' => $vehicle->id,

@@ -287,10 +287,10 @@ class RecordAccessFollowsHistoryVisibilityTest extends TestCase
         $this->getJson("/api/v1/maintenances/{$this->previousOwnerRecord->id}")->assertForbidden();
     }
 
-    public function test_previous_owner_keeps_only_what_their_own_tenant_declared(): void
+    public function test_previous_owner_no_longer_sees_the_history_of_the_vehicle_they_lost(): void
     {
-        $this->assertTrue(Gate::forUser($this->previousOwner)->allows('view', $this->previousOwnerRecord));
-        $this->assertTrue(Gate::forUser($this->previousOwner)->allows('view', $this->sealedRecord));
+        $this->assertFalse(Gate::forUser($this->previousOwner)->allows('view', $this->previousOwnerRecord));
+        $this->assertFalse(Gate::forUser($this->previousOwner)->allows('view', $this->sealedRecord));
         $this->assertFalse(Gate::forUser($this->previousOwner)->allows('view', $this->dealerRecord));
     }
 

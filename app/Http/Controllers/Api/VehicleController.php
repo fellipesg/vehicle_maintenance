@@ -21,6 +21,7 @@ use App\Services\Crlv\CrlvApiImportStore;
 use App\Services\Maintenance\WorkshopRecordsArrivalNotifier;
 use App\Services\Vehicle\VehicleCoverService;
 use App\Services\Vehicle\VehicleMileageService;
+use App\Services\Vehicle\VehicleNotificationPurger;
 use App\Services\Vehicle\VehicleOdometerLog;
 use App\Services\Vehicle\VehicleOwnershipService;
 use App\Services\Vehicle\VehiclePdfExportService;
@@ -271,12 +272,18 @@ class VehicleController extends Controller
         return ApiResponse::success(new VehicleResource($vehicle->fresh()), 'Vehicle updated successfully');
     }
 
-    public function destroy(Request $request, string $id): JsonResponse
+    /**
+     * Remove o veículo da conta. O histórico fica com o chassi (para o próximo dono), mas a conta que
+     * saiu deixa de ver as manutenções e perde os avisos que citam o veículo
+     * (VehicleNotificationPurger).
+     */
+    public function destroy(Request $request, string $id, VehicleNotificationPurger $notifications): JsonResponse
     {
         $vehicle = Vehicle::findOrFail($id);
         Gate::authorize('delete', $vehicle);
 
         $request->user()->vehicles()->detach($vehicle->id);
+        $notifications->forget($vehicle, [$request->user()]);
 
         if (! $vehicle->maintenances()->exists()) {
             $vehicle->delete();
