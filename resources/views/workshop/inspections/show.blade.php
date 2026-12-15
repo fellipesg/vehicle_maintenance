@@ -79,9 +79,15 @@
                         <dt class="text-muted-foreground">Veículo</dt>
                         <dd class="mt-0.5 text-foreground">
                             {{ $vehicleName }}
-                            @if($vehicle && filled($vehicle->license_plate))
+                            {{-- A linha de placa retida não olha `license_plate`: escolher entre
+                                 mostrá-la e omiti-la pelo estado do veículo contaria a quem não tem
+                                 acesso se aquele chassi tem placa cadastrada. Quem não tem acesso lê
+                                 sempre a mesma linha. --}}
+                            @if($vehicle)
                                 @if($showsFullVehicle)
-                                    <span class="font-mono text-xs tracking-wider text-muted-foreground"><span class="sr-only">Placa </span>{{ $vehicle->license_plate }}</span>
+                                    @if(filled($vehicle->license_plate))
+                                        <span class="font-mono text-xs tracking-wider text-muted-foreground"><span class="sr-only">Placa </span>{{ $vehicle->license_plate }}</span>
+                                    @endif
                                 @elseif($viewerIsWorkshop)
                                     <span class="text-xs text-muted-foreground" data-vehicle-plate-withheld>Placa não exibida: a sua oficina não tem OS deste veículo.</span>
                                 @else
