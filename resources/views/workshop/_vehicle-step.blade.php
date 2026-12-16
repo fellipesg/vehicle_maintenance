@@ -43,9 +43,12 @@
     $matchedPreviousPlate = ($lookup ?? null)?->matchedBy === VehicleLookupResult::MATCH_PREVIOUS_PLATE;
     // Sem acesso ao veículo inteiro, a placa que volta é a que a oficina digitou: ela já a conhece.
     $plateOnCard = $showsFullVehicle ? $vehicle?->license_plate : ($licensePlate !== '' ? $licensePlate : null);
-    // Veículo com placa, mas sem placa a devolver: a edição de um laudo cujo emissor não tem
-    // vínculo com o veículo. "Não informada" diria que o carro não tem placa, o que é outra coisa.
-    $plateWithheld = $plateOnCard === null && ! $showsFullVehicle && filled($vehicle?->license_plate);
+    // Sem placa a devolver e sem acesso ao veículo: a edição de um laudo cujo emissor não tem
+    // vínculo. "Não informada" diria que o carro não tem placa, o que é outra coisa — e escolher
+    // entre as duas frases pelo estado do veículo contava justamente o que o mascaramento esconde:
+    // a frase presente virava "este chassi tem placa cadastrada". Quem não tem acesso lê sempre a
+    // mesma linha, tenha o carro placa ou não; "não informada" fica para quem vê o veículo inteiro.
+    $plateWithheld = $plateOnCard === null && ! $showsFullVehicle && $vehicle !== null;
     $inviteText = $isInspection
         ? 'Crie sua conta grátis no RevisaLog e adicione o seu veículo para receber o laudo da vistoria e o histórico de manutenção: '.route('register')
         : 'Crie sua conta grátis no RevisaLog e adicione o seu veículo para receber o histórico de manutenção com o Selo da oficina: '.route('register');

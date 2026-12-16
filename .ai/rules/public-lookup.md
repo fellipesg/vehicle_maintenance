@@ -119,7 +119,17 @@ Duas armadilhas de desenho ficaram fixadas em teste
   chassi, que é a metade "carro vendido" do mesmo furo.
 - **"Placa não exibida" não é "Placa não informada".** A segunda é o veículo que não tem placa (o
   cadastrado pelo chassi); usar a mesma frase para o mascaramento afirmaria que o carro não tem
-  placa. O card compartilhado distingue as duas (`$plateWithheld`).
+  placa. O card compartilhado distingue as duas (`$plateWithheld`) — **pelo acesso de quem lê, nunca
+  pelo estado do veículo.** As duas frases saíam condicionadas a `filled($vehicle->license_plate)`,
+  e a escolha entre elas respondia a quem não tem acesso a pergunta que o mascaramento existe para
+  calar: *este chassi tem placa cadastrada?* Um bit por laudo, nos dois lugares que imprimem a linha
+  (`_vehicle-step.blade.php`, `inspections/show.blade.php`). Hoje quem não tem acesso lê sempre
+  "não exibida", tenha o carro placa ou não, e "não informada" fica para quem vê o veículo inteiro,
+  que não tem nada a descobrir. Fixado em
+  `test_the_withheld_plate_line_does_not_say_whether_the_vehicle_has_a_plate` e
+  `test_the_linked_workshop_still_reads_that_the_vehicle_has_no_plate`.
+  A lista (`inspections/index.blade.php`) não entra nessa régua porque não imprime linha nenhuma
+  quando mascara: sem frase, não há frase para contar nada.
 
 O SQL do vínculo mora em um lugar só, como a conta da etapa 1: `WorkshopVehicleVisibility`
 `::linkedVehicleIds` resolve a página inteira da lista em **uma** consulta e `showsFullVehicle`
