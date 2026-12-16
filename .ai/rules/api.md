@@ -161,6 +161,13 @@ ordem app primeiro, backend depois. Conta que entra só por Google/Apple não te
 e usa o link assinado de `/excluir-conta`; a mensagem do 422 traz essa URL. Os detalhes da decisão,
 o que a exclusão apaga e o que fica estão em `.ai/rules/user.md`.
 
+## Garantia no POST /maintenances só sai do portal da oficina
+`general_warranty_template_id` e `items.*.warranty_template_id` são aceitos de qualquer conta (o app
+manda o corpo inteiro), mas o `store` só aplica modelo quando quem grava é o portal da oficina, como o
+`update` já fazia. Proprietário ou lojista que declara a OS citando uma oficina recebe 201 com
+`general_warranty` nulo e nenhuma garantia gravada: a regra e o porquê estão em `.ai/rules/policies.md`,
+"Garantia é promessa da oficina".
+
 ## Nota fiscal no store e no update da OS
 `POST` e `PUT /api/v1/maintenances/{id}` recebem `invoices` (array, teto de
 `InvoiceFile::MAX_FILES_PER_REQUEST`) e anexam pelo `InvoiceUploadProcessor`. O `PUT` acrescenta às notas
