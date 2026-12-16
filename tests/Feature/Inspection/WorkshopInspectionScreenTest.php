@@ -547,6 +547,61 @@ class WorkshopInspectionScreenTest extends TestCase
         $edit->assertDontSee('ABC1D23');
     }
 
+    /**
+     * O mascaramento não pode responder "este chassi tem placa cadastrada?".
+     *
+     * A linha de placa retida saía condicionada a `filled($vehicle->license_plate)` nos dois lugares
+     * que a imprimem, então a oficina sem vínculo lia a resposta na diferença entre duas telas: com
+     * placa, a frase aparecia; sem placa (o veículo que a própria oficina cadastra pelo chassi),
+     * não. Um bit por laudo — e o bit é exatamente o que mascarar a placa existe para esconder,
+     * porque "tem placa cadastrada" já diz que aquele chassi passou pelo RevisaLog com placa.
+     */
+    public function test_the_withheld_plate_line_does_not_say_whether_the_vehicle_has_a_plate(): void
+    {
+        $this->enableVehicleInspectionsForEveryone();
+        [$user, $workshop] = $this->workshop();
+
+        // Veículo cadastrado pelo chassi: nasce sem placa (.ai/rules/public-lookup.md).
+        $vehicle = Vehicle::factory()->create(['license_plate' => null]);
+        $inspection = $this->issuedLaudo($vehicle, $workshop);
+
+        // A mesma linha que a oficina sem vínculo lê quando o carro *tem* placa, em
+        // test_the_laudo_screens_mask_the_current_plate_for_a_workshop_without_a_link.
+        $this->actingAs($user->fresh())->get('/oficina/vistorias/'.$inspection->id)
+            ->assertOk()
+            ->assertSee('data-vehicle-plate-withheld', false)
+            ->assertSee('a sua oficina não tem OS deste veículo');
+
+        $this->actingAs($user->fresh())->get('/oficina/vistorias/'.$inspection->id.'/editar')
+            ->assertOk()
+            ->assertSee('data-vehicle-plate-withheld', false);
+    }
+
+    /**
+     * O outro lado, que .ai/rules/public-lookup.md fixa: "não exibida" não é "não informada". Quem
+     * tem vínculo e encontra um carro sem placa continua lendo a frase que diz isso — para essa
+     * conta não há nada a esconder, e trocar as duas afirmaria que o carro não tem placa a quem só
+     * está impedido de vê-la.
+     */
+    public function test_the_linked_workshop_still_reads_that_the_vehicle_has_no_plate(): void
+    {
+        $this->enableVehicleInspectionsForEveryone();
+        [$user, $workshop] = $this->workshop();
+        $vehicle = Vehicle::factory()->create(['license_plate' => null]);
+        $inspection = $this->issuedLaudo($vehicle, $workshop);
+
+        // O vínculo: OS desta oficina no veículo.
+        Maintenance::factory()->create([
+            'vehicle_id' => $vehicle->id,
+            'workshop_id' => $workshop->id,
+        ]);
+
+        $this->actingAs($user->fresh())->get('/oficina/vistorias/'.$inspection->id.'/editar')
+            ->assertOk()
+            ->assertSee('Placa não informada')
+            ->assertDontSee('data-vehicle-plate-withheld', false);
+    }
+
     public function test_the_laudo_screens_show_the_current_plate_to_the_workshop_that_served_the_vehicle(): void
     {
         $this->enableVehicleInspectionsForEveryone();
