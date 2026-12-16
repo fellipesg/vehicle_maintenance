@@ -56,6 +56,22 @@ O texto **não** pode prometer que a OS sai de circulação enquanto a contesta�
 sai, e o e-mail dizia isso até 19/11/2026 (o mesmo erro estava no cartão de Pendências do admin).
 Contestar marca e não esconde (.ai/rules/models.md); quem tira é a equipe.
 
+Dizer o que ela **faz** é a outra metade: a OS continua na consulta pública com a ressalva
+"Contestada pelo proprietário", o selo não é revogado (`verified_at` não é tocado) e o que muda é o
+km sair do hodômetro (`Maintenance::scopeCountsTowardOdometer`). Isso importa porque a oficina autora
+pode excluir a própria OS mesmo selada (`MaintenancePolicy::canChange`): um texto que fala em
+supressão e emenda "corrija ou exclua a OS" empurra quem tem NF-e e serviço feito a apagar registro
+legítimo — a remoção unilateral que o fluxo recusa dar ao proprietário, conseguida por engano pelo
+outro lado. Por isso a mensagem separa os casos: engano de digitação se corrige, serviço que
+aconteceu não se toca. `tests/Unit/MaintenanceDisputedNotificationTest.php` guarda as duas metades.
+
+A contestação não se denuncia sozinha, justamente porque não esconde nada: além do e-mail, ela
+aparece na tela da OS (via `x-provenance-seal`, componente compartilhado), com o selo "Contestada" e
+`data-disputed` na lista de OS da oficina (`workshop/maintenances/_table.blade.php`, que o Início
+também usa) e como primeira pendência do Início, apontando para
+`workshop.maintenances.index?situacao=contestadas`
+(`WorkshopMaintenanceFilters::SITUATION_OPTIONS`).
+
 ## inspection_issued
 VehicleInspectionIssuedNotification (mail + database + push) avisa o dono atual de que uma oficina
 emitiu um laudo de vistoria cautelar sobre o veículo **dele**
