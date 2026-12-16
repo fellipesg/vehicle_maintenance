@@ -106,6 +106,15 @@ quem corrige ou exclui o que assinou. O payload leva inspection_id, vehicle_id e
 diz o que de fato acontece: o laudo continua no histórico e na conferência pública, com a
 contestação à vista.
 
+E diz o que fazer nos **dois** casos, não num só. A oficina emissora pode excluir o próprio laudo
+(`VehicleInspectionPolicy::canChange`, menos quando o carro passou a ser do tenant dela), então
+terminar em "corrija ou exclua o laudo" empurra quem vistoriou de verdade a apagar o "Reprovado" que
+o comprador precisava ler — a supressão unilateral que o fluxo recusa dar ao proprietário, obtida por
+engano pelo outro lado. Engano de cadastro se corrige; vistoria que aconteceu não se toca, e quem
+tira de circulação é a equipe (só a supressão leva o código a 410, contestar não).
+`tests/Unit/VehicleInspectionDisputedNotificationTest.php` guarda as duas metades, como o irmão de
+OS.
+
 **O aviso sai uma vez por contestação, não por POST.** `InspectionDisputeService::dispute` já era
 idempotente na data, mas não no aviso: cada POST regravava `owner_dispute_reason` (500 caracteres
 livres) e disparava **outro** e-mail para a caixa da oficina. Agora notifica na primeira contestação e
