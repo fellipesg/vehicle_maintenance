@@ -181,6 +181,48 @@ class GarageMaintenanceFormTest extends TestCase
         $this->assertSame('Auto Center do Zé', $free->workshop_name);
     }
 
+    /**
+     * Oficina recusada não é oferecida nem vira vínculo: o nome digitado fica como texto livre, e a
+     * declarada não passa a ter como autora uma oficina que a equipe negou
+     * (App\Models\Workshop::scopeListedPublicly).
+     */
+    public function test_a_rejected_workshop_is_neither_listed_nor_linked_by_the_typed_name(): void
+    {
+        $vehicle = $this->stockVehicle($this->garage, ['current_kilometers' => 30_000, 'odometer_at_registration' => 30_000]);
+        Workshop::factory()->rejected()->create(['name' => 'Mecânica Recusada', 'city' => 'Campinas']);
+
+        $this->actingAs($this->garage)
+            ->get(route('garage.maintenances.create'))
+            ->assertOk()
+            ->assertDontSee('Mecânica Recusada');
+
+        $this->actingAs($this->garage)
+            ->post(route('garage.maintenances.store'), $this->payload($vehicle, ['workshop_name' => 'Mecânica Recusada · Campinas']))
+            ->assertRedirect();
+
+        // Sem vínculo, o nome fica como foi digitado — é o mesmo caminho de um nome que não
+        // existe na rede, e o lojista não perde o que escreveu.
+        $declared = Maintenance::query()->latest('id')->firstOrFail();
+        $this->assertNull($declared->workshop_id);
+        $this->assertSame('Mecânica Recusada · Campinas', $declared->workshop_name);
+    }
+
+    /**
+     * O mesmo pelo id: a lista do lojista já não oferece a recusada, e o `workshop_id` enviado
+     * direto também não vira vínculo (App\Models\Workshop::offeredRule).
+     */
+    public function test_a_rejected_workshop_id_sent_directly_is_refused(): void
+    {
+        $vehicle = $this->stockVehicle($this->garage, ['current_kilometers' => 30_000, 'odometer_at_registration' => 30_000]);
+        $rejected = Workshop::factory()->rejected()->create(['name' => 'Mecânica Recusada', 'city' => 'Campinas']);
+
+        $this->actingAs($this->garage)
+            ->post(route('garage.maintenances.store'), $this->payload($vehicle, ['workshop_id' => $rejected->id]))
+            ->assertSessionHasErrors('workshop_id');
+
+        $this->assertDatabaseMissing('maintenances', ['workshop_id' => $rejected->id]);
+    }
+
     public function test_category_is_required_and_return_to_only_accepts_vehicle(): void
     {
         $vehicle = $this->stockVehicle($this->garage, ['current_kilometers' => 30_000, 'odometer_at_registration' => 30_000]);

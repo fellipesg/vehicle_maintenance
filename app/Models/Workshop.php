@@ -8,11 +8,15 @@ use App\Observers\WorkshopObserver;
 use App\Support\AppStorage;
 use App\Support\DocumentMask;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 
 #[ObservedBy(WorkshopObserver::class)]
 class Workshop extends Model
@@ -76,6 +80,58 @@ class Workshop extends Model
     public function isApproved(): bool
     {
         return $this->status === WorkshopStatus::Approved;
+    }
+
+    /**
+     * As oficinas que o produto **oferece**: o diretório (/usuario/oficinas e GET
+     * /api/v1/workshops) e os seletores de "declarar manutenção" do proprietário e do lojista.
+     *
+     * Fora fica a **recusada**. O portão (App\Http\Middleware\EnsureWorkshopApproved) trata de
+     * escrever; isto trata de ser anunciada, que é outra coisa: continuar listando quem a equipe
+     * olhou e recusou é o RevisaLog apresentando como oficina da rede exatamente quem ele negou — e
+     * pior, deixando escolhê-la como autora de uma declarada, o que a põe na fila de validação
+     * (App\Services\Maintenance\WorkshopReviewService) de um cadastro que não existe mais para o
+     * produto.
+     *
+     * **Em análise continua listada**, de propósito: ela está esperando a equipe, não foi recusada,
+     * e sem aprovação não escreve nada mesmo. Tirá-la puniria a espera e, no seletor, tiraria do
+     * proprietário o vínculo com a oficina onde o serviço de fato aconteceu.
+     *
+     * Vale para **listas**, não para a ficha de uma oficina que já tem registro: GET
+     * /api/v1/workshops/{id} e a relação `$maintenance->workshop` continuam resolvendo a recusada,
+     * senão o nome da oficina sumiria de uma OS que já está no histórico do chassi.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeListedPublicly(Builder $query): Builder
+    {
+        return $query->where('status', '!=', WorkshopStatus::Rejected->value);
+    }
+
+    /**
+     * A mesma régua, para o `workshop_id` que **chega**: o escopo fecha o que o produto oferece,
+     * isto fecha o que ele aceita. Sem as duas metades a recusada saía das listas e continuava
+     * virando autora pelo id enviado direto — uma página aberta antes da recusa, a lista em cache
+     * no app —, que é justamente o caminho para a fila do WorkshopReviewService de um cadastro
+     * negado.
+     *
+     * `$alreadyLinkedId` é a oficina que o registro em correção já tem, e continua válida mesmo
+     * recusada: é a mesma fronteira do escopo (a ficha de quem já tem registro resolve), vista do
+     * lado de cá. Sem ela, corrigir a quilometragem de uma OS antiga seria recusado por causa de
+     * uma recusa que veio depois.
+     */
+    public static function offeredRule(?int $alreadyLinkedId = null): Exists
+    {
+        return Rule::exists('workshops', 'id')->where(function (QueryBuilder $query) use ($alreadyLinkedId): void {
+            $query->where(function (QueryBuilder $query) use ($alreadyLinkedId): void {
+                $query->where('status', '!=', WorkshopStatus::Rejected->value);
+
+                if ($alreadyLinkedId !== null) {
+                    $query->orWhere('id', $alreadyLinkedId);
+                }
+            });
+        });
     }
 
     /**

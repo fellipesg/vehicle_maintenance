@@ -3,6 +3,8 @@ paths:
   - 'resources/views/garage/**'
   - 'app/Http/Controllers/Web/Garage/**'
   - 'app/Support/Vehicle/DealerStock.php'
+  - 'app/Models/Workshop.php'
+  - 'app/Http/Controllers/Web/User/WorkshopDirectoryController.php'
 ---
 
 # Garage
@@ -58,6 +60,40 @@ nasce aprovada (`pending()`/`rejected()` para a fila). Diferenças deliberadas e
 conta de oficina **sem** linha em `workshops` passa pelo portão (não há o que conferir, e sem ela não
 se registra OS nem sai selo), /admin/oficinas abre em "Todas" porque a página também é o diretório, e
 não existe `resetForDocumentChange` porque "Minha oficina" não edita o CNPJ — há teste guardando isso.
+
+## Oficina recusada não é oferecida
+O portão trata de **escrever**; ser **anunciada** é outra coisa, e ficou aberta até 11/12/2026: a
+equipe recusava o cadastro e a oficina seguia no diretório da rede, e podia ser escolhida como
+autora de uma declarada — caindo na fila de validação (`WorkshopReviewService`) de um cadastro que o
+produto já tinha negado. A régua é `App\Models\Workshop::scopeListedPublicly()` e vale nos quatro
+lugares que oferecem oficina: `/usuario/oficinas` (`Web\User\WorkshopDirectoryController`),
+`GET /api/v1/workshops` (`Api\WorkshopController::index`) e os seletores de "declarar manutenção"
+do proprietário (`Web\User\MaintenanceController::workshops`) e do lojista
+(`Web\Garage\MaintenanceController`, no `create` **e** no `networkWorkshopIdFor`, senão o nome
+digitado ainda viraria vínculo).
+
+Duas fronteiras são decisão, não descuido, e têm teste
+(`tests/Feature/WorkshopDirectoryStatusTest.php`, mais o caso do lojista em
+`tests/Feature/Web/GarageMaintenanceFormTest.php`):
+
+- **em análise continua listada** — ela espera a equipe, não foi recusada, e sem aprovação não
+  escreve nada mesmo; sumir com ela puniria a espera e tiraria do proprietário o vínculo com a
+  oficina onde o serviço aconteceu;
+- **a ficha de uma oficina conhecida continua resolvendo** — `GET /api/v1/workshops/{id}` e
+  `$maintenance->workshop` não passam pelo escopo, senão o nome da oficina sumiria de uma OS que já
+  está no histórico do chassi.
+
+A régua tem duas metades, e a segunda é a que fecha de fato: o escopo cuida do que o produto
+**oferece**, e `Workshop::offeredRule()` cuida do que ele **aceita** — o `workshop_id` que chega
+vale nas quatro rotas de escrita (`Web\User\MaintenanceController::validateMaintenance`,
+`Web\Garage\MaintenanceController::store`, `Api\V1\StoreMaintenanceRequest` e
+`UpdateMaintenanceRequest`), porque um `exists:workshops,id` não olha a situação e uma página aberta
+antes da recusa, ou a lista em cache no app, ainda manda o id. Nas duas rotas de correção a regra
+recebe a oficina já vinculada e continua aceitando ela: é a mesma fronteira de cima, vista do lado
+de cá. Pelo mesmo motivo o seletor de correção (`MaintenanceController::workshops($alreadyLinkedId)`)
+acrescenta essa oficina à lista — o `x-ui.select` só renderiza `<option>` do mapa que recebe, então
+sem ela o campo abriria no placeholder e salvar uma correção de quilometragem apagaria a autoria da
+OS em silêncio.
 
 ## O portão da loja vale na web e na API
 `EnsureGarageApproved` protege os dois clientes: na web a loja em análise só abre `garage.profile.*`

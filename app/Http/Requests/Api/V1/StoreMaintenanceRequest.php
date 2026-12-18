@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api\V1;
 
 use App\Enums\ServiceCategory;
+use App\Models\Workshop;
 use App\Rules\InvoiceFile;
 use App\Rules\RequiresInvoiceWhenWorkshopAssigned;
 use Illuminate\Support\Facades\Gate;
@@ -22,7 +23,7 @@ class StoreMaintenanceRequest extends ApiFormRequest
     {
         return [
             'vehicle_id' => 'required|exists:vehicles,id',
-            'workshop_id' => 'nullable|exists:workshops,id',
+            'workshop_id' => ['nullable', Workshop::offeredRule()],
             'maintenance_type' => 'required|string|max:100',
             'description' => 'nullable|string',
             'workshop_name' => 'nullable|string|max:255',

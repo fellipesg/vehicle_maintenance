@@ -96,6 +96,10 @@ comparação é por `workshops.user_id`, e não por `tenant_id` como na `Worksho
 nulos ficariam iguais. `tests/Feature/Api/WorkshopReviewStatusApiTest.php` guarda os dois lados; o
 portão em si continua em `tests/Feature/WorkshopApprovalGateTest.php`.
 
+`GET /api/v1/workshops` é diretório, então não lista oficina **recusada**
+(`Workshop::scopeListedPublicly`, .ai/rules/garage.md); `GET /api/v1/workshops/{id}` continua
+resolvendo qualquer uma, porque o nome precisa aparecer na OS que ela já registrou.
+
 ## Endereço é da empresa, não da conta (contrato com o app)
 A conta não tem endereço na web: `/conta` edita só nome, e-mail, senha e telefone, nos quatro
 portais. Quem tem endereço é a loja (`garages`, em "Minha loja") e a oficina (`workshops`, em "Minha

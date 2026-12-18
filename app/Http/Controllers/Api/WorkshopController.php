@@ -32,7 +32,9 @@ class WorkshopController extends Controller
     #[Endpoint(title: 'List workshops')]
     public function index(Request $request): JsonResponse
     {
-        $query = Workshop::query();
+        // O diretório é aberto (fora do auth:sanctum) e não oferece oficina recusada:
+        // Workshop::scopeListedPublicly. A ficha de uma só (show) continua resolvendo qualquer uma.
+        $query = Workshop::query()->listedPublicly();
 
         if ($request->has('search') && $request->search) {
             $search = $request->search;
