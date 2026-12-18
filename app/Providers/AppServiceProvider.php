@@ -348,6 +348,12 @@ class AppServiceProvider extends ServiceProvider
             return 'oauth:apple|'.$request->ip();
         }
 
+        // Login web por Google/Apple: não há e-mail digitado, então o balde é do provedor e do
+        // aparelho, separado da cota de senha.
+        if ($request->routeIs('login.google', 'login.apple')) {
+            return 'oauth-web:'.$request->route()->getName().'|'.$request->ip();
+        }
+
         if ($request->is('api/v1/auth/*/callback')) {
             $provider = (string) $request->route('provider', 'unknown');
 

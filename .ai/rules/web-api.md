@@ -30,3 +30,23 @@ O Painel admin **não entra por Google ou Apple**: `portal=admin` volta a recusa
 `error_code`) mesmo com conta admin no e-mail. Na web, onde o admin é a mesma linha da conta de
 proprietário (`is_admin`), `attempt(..., refuseAdminAccounts: true)` barra essa conta em qualquer
 portal — senão o botão do Google em `/login/usuario` abriria `/admin` sem senha.
+
+## Google e Apple na web: token no navegador, POST na mesma origem
+`/login/{usuario|lojista|oficina}` mostram os botões oficiais (Google Identity Services e Sign in with
+Apple JS, carregados por `resources/js/social-login.js` só onde há `[data-social-login]`). O token que
+eles devolvem no navegador é postado pelo formulário da tela em `login.google` / `login.apple`, com CSRF
+e `throttle:auth-web` (balde `oauth-web:<rota>|<ip>`), e conferido pelos mesmos verificadores do app.
+**Não troque por redirect do Socialite**: o retorno da Apple é POST vindo de outro domínio, e o cookie
+de sessão (SameSite=Lax) não iria junto — sem sessão não há nonce nem CSRF.
+
+- Audiências: o Google usa o mesmo cliente Web do app (`services.google.web_client_id`, que já está em
+  `token_audiences`); a Apple aceita o bundle id do app **e** o Services ID da web
+  (`services.apple.web_client_id`). Sem Services ID e `web_redirect_uri`, o botão da Apple não aparece.
+- Nonce da Apple: `showLogin` gera um cru por abertura da tela, guarda em `social_login.apple_nonce` e
+  entrega só o hash à Apple; o POST faz `pull`, então vale uma tentativa.
+- Sem rota para `admin` (o `whereIn` dá 404) e `refuseAdminAccounts: true`: conta `is_admin` não entra
+  por Google ou Apple em nenhum portal.
+- O CSP libera `accounts.google.com`, `appleid.cdn-apple.com` e `appleid.apple.com` **só** nessas três
+  telas (`ContentSecurityPolicy::SOCIAL_LOGIN_ROUTES`).
+- Oficina entra por Google/Apple se já existe; e-mail sem oficina recebe
+  `AuthController::SOCIAL_NO_WORKSHOP_MESSAGE`, apontando o cadastro.

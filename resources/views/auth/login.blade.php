@@ -6,6 +6,8 @@
       "Esqueci minha senha".
     - $portalConfig: title (o H1 e o <title>), subtitle, icon e footer (prompt, label e url do link
       de rodapé, ou null no admin).
+    - $socialLogin: botões de Google e Apple (auth._social-login), ou null no admin e quando
+      nenhum dos dois está configurado.
 --}}
 @extends('layouts.guest')
 
@@ -14,7 +16,11 @@
 @section('content')
     <x-auth.header :icon="$portalConfig['icon']" :title="$portalConfig['title']" :description="$portalConfig['subtitle']" />
 
-    @include('auth._login-form', ['submitRoute' => route('login.submit', $portal), 'portal' => $portal])
+    @if($socialLogin)
+        @include('auth._social-login', ['socialLogin' => $socialLogin])
+    @endif
+
+    @include('auth._login-form',['submitRoute' => route('login.submit', $portal), 'portal' => $portal])
 
     <div class="mt-6 space-y-2 border-t border-border pt-4 text-sm">
         <p>

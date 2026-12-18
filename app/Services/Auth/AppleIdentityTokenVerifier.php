@@ -72,9 +72,13 @@ class AppleIdentityTokenVerifier
 
         $audience = $payload['aud'] ?? null;
         $audiences = is_array($audience) ? $audience : [$audience];
-        $clientId = (string) config('services.apple.client_id');
+        // O bundle id do app iOS e, na web, o Services ID do Sign in with Apple JS.
+        $clientIds = array_values(array_filter([
+            (string) config('services.apple.client_id'),
+            (string) config('services.apple.web_client_id'),
+        ]));
 
-        if ($clientId === '' || ! in_array($clientId, $audiences, true)) {
+        if ($clientIds === [] || array_intersect($clientIds, $audiences) === []) {
             throw new InvalidAppleIdentityTokenException('Apple identity token audience is invalid.');
         }
 

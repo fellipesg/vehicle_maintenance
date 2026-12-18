@@ -207,12 +207,8 @@ recebe "e-mail já cadastrado", sem a saída que o web oferece (pedir a senha da
 uma de "já conhecemos este e-mail, confirme a senha" —, como em "Endereço é da empresa, não da conta"
 (`.ai/rules/api.md`).
 
-Outro buraco é do lado do app, anotado aqui porque a API o atende há tempo: `LoginPortal.showInHub`
-não inclui `oficina`, então o card não aparece no hub e nenhuma oficina entra pelo app — embora o
-app tenha o papel inteiro construído (fluxo por chassi, OS com modelos de garantia, estado
-"aguardando o proprietário") e `AuthControllerTest::test_workshop_can_login_via_oficina_portal` prove
-que a API aceita. Ligar a flag pede junto o estado de oficina **em análise**, que o app não trata
-(ver "Oficina em análise só lê pela API" em `.ai/rules/api.md`).
+Do lado do app, `LoginPortal.showInHub` passou a incluir `oficina` (PR 33 do app), junto com o estado
+de oficina **em análise**; o Painel admin continua fora do app.
 
 ## Fábricas
 `User::factory()` cria a identidade sozinha (é o `User::save()` que faz isso), então a suíte inteira

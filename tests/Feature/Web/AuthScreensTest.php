@@ -54,7 +54,7 @@ class AuthScreensTest extends TestCase
         $this->assertCount(1, $page->querySelectorAll('h1'));
         $this->assertSame($title, $this->text($this->element($page, 'h1[data-slot="page-header-title"]')));
         $this->assertSame($description, $this->text($this->element($page, '[data-slot="page-header-description"]')));
-        $this->assertSame(route('login.submit', $portal), $this->element($page, 'form[method="POST"]')->getAttribute('action'));
+        $this->assertSame(route('login.submit', $portal), $this->element($page, 'form[method="POST"]:not([data-social-login-google], [data-social-login-apple])')->getAttribute('action'));
         $this->assertSame(route('login'), $this->element($page, '[data-slot="auth-header"] ~ div a[href="'.route('login').'"]')->getAttribute('href'));
         $this->assertNotNull($page->querySelector('[data-slot="auth-header"] svg[data-slot="icon"]'));
 

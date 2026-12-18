@@ -54,6 +54,13 @@ return [
          * Clientes OAuth aceitos como audiência do ID token do login nativo (POST /api/v1/auth/google).
          * O app pede o token com o cliente Web como serverClientId, então ele é a audiência esperada.
          */
+        /*
+         * Cliente OAuth do botão "Continuar com o Google" das telas de login da web (Google Identity
+         * Services). É o mesmo cliente Web que já é audiência do token do app; a origem
+         * https://revisalog.com.br precisa estar em "Origens JavaScript autorizadas" no console.
+         * Vazio, o botão não aparece.
+         */
+        'web_client_id' => env('GOOGLE_WEB_CLIENT_ID', '61844221484-b7jtd51c4apn6m9dauah8p7mqhis37e6.apps.googleusercontent.com'),
         'token_audiences' => array_values(array_filter(array_map('trim', explode(',', (string) env(
             'GOOGLE_TOKEN_AUDIENCES',
             '61844221484-b7jtd51c4apn6m9dauah8p7mqhis37e6.apps.googleusercontent.com',
@@ -74,6 +81,13 @@ return [
 
     'apple' => [
         'client_id' => env('APPLE_CLIENT_ID', 'br.com.revisalog.app'),
+        /*
+         * Login com a Apple na web (Sign in with Apple JS): o Services ID do Apple Developer, que é
+         * a audiência do token emitido no navegador, e a URL de retorno cadastrada nele. Sem o
+         * Services ID o botão da Apple simplesmente não aparece nas telas de login.
+         */
+        'web_client_id' => env('APPLE_WEB_CLIENT_ID'),
+        'web_redirect_uri' => env('APPLE_WEB_REDIRECT_URI'),
     ],
 
     'google_analytics' => [

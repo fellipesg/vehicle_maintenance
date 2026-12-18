@@ -170,6 +170,16 @@ Route::middleware('guest')->group(function () {
             ->whereIn('portal', ['admin', 'lojista', 'usuario', 'oficina'])
             ->middleware('throttle:auth-web')
             ->name('login.submit');
+        // Google e Apple: o botão entrega o token no navegador e a tela o posta aqui, na mesma
+        // origem e com CSRF. O Painel admin fica de fora — entra só por senha.
+        Route::post('/login/{portal}/google', [AuthController::class, 'loginWithGoogle'])
+            ->whereIn('portal', ['lojista', 'usuario', 'oficina'])
+            ->middleware('throttle:auth-web')
+            ->name('login.google');
+        Route::post('/login/{portal}/apple', [AuthController::class, 'loginWithApple'])
+            ->whereIn('portal', ['lojista', 'usuario', 'oficina'])
+            ->middleware('throttle:auth-web')
+            ->name('login.apple');
         Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
         Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:auth-web');
 
