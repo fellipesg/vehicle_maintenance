@@ -29,7 +29,7 @@ conferida com `Hash::check` dentro do request, e não pela regra `current_passwo
 guard `web` existe em `config/auth.php` — mesmo motivo do `UpdatePasswordRequest`.
 
 Conta que entra só por Google/Apple nunca escolheu senha (o cadastro social grava uma aleatória em
-`AuthController::resolveSocialUser`) e por isso **não tem caminho pela API**: o caminho dela é o
+`App\Services\Auth\SocialSignIn::findOrCreate`) e por isso **não tem caminho pela API**: o caminho dela é o
 link assinado de `/excluir-conta`, de 1 h, que é o mesmo fluxo exigido pelo Google Play. O erro 422
 diz isso e traz a URL. Não tente adivinhar "conta social" por `provider`: quem se cadastrou por
 e-mail e vinculou um provedor depois tem `provider` preenchido e sabe a senha.

@@ -13,6 +13,20 @@ The two sign-up paths differ on purpose, so do not "fix" one to match the other 
 
 `RegisterRequest` (POST /api/v1/register and the web form) stays user-only: it rejects `user_type` of `garage` or `workshop` with "Public registration is only available for vehicle owners", and `AuthController::register` writes `user_type = 'user'` regardless of what was sent.
 
-Native social login does create a store account: `loginWithGoogle` and `loginWithApple` pass `userType: $portal === 'lojista' ? 'garage' : null` to `findOrCreateSocialUser`, and only `admin` and `oficina` are refused for an account that does not exist yet. So a lojista account is born verified by Google or Apple, which is the reason the asymmetry is acceptable — an e-mail nobody verified is a weaker basis for a store.
+Native social login does create a store account: `App\Services\Auth\SocialSignIn` (shared by `Api\AuthController::loginWithGoogle/loginWithApple` and the web login) passes `userType: 'garage'` for the `lojista` portal, and `oficina` is refused for an account that does not exist yet. The `admin` portal never signs in through Google or Apple, account or not. So a lojista account is born verified by Google or Apple, which is the reason the asymmetry is acceptable — an e-mail nobody verified is a weaker basis for a store.
 
 The app matches this: `LoginPortal.canRegister` is true only for `usuario`, so the lojista portal shows the social buttons and hides "Cadastre sua loja". Reactivating that button needs `RegisterRequest` to accept `garage` first, which reopens store verification and onboarding.
+
+## Login social tem uma regra só, em `App\Services\Auth\SocialSignIn`
+App e web entram por Google e Apple com a mesma decisão: `SocialSignIn::attempt()` recebe a identidade
+já conferida pelo verificador (`VerifiedSocialIdentity::fromGoogle/fromApple`) e o portal, e devolve um
+`SocialSignInResult` sem formato de resposta — o `Api\AuthController` o transforma no JSON de sempre
+(frases em inglês que o app 1.x compara), a web em sessão e redirect. Não reescreva vínculo por e-mail,
+criação de conta ou checagem de portal dentro de um controller: a divergência entre os dois canais é o
+que fazia quem nasceu no app ficar sem entrada na web. As consultas por e-mail e portal moram em
+`App\Services\Auth\PortalAccounts`, usadas também pelo login por senha da API.
+
+O Painel admin **não entra por Google ou Apple**: `portal=admin` volta a recusa pelada (403 sem
+`error_code`) mesmo com conta admin no e-mail. Na web, onde o admin é a mesma linha da conta de
+proprietário (`is_admin`), `attempt(..., refuseAdminAccounts: true)` barra essa conta em qualquer
+portal — senão o botão do Google em `/login/usuario` abriria `/admin` sem senha.

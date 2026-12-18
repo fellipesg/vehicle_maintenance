@@ -167,7 +167,7 @@ tem identidade e o papel não, o cadastro pede **a senha dessa identidade**
 o perfil antes de digitar e-mail e senha, e `login_page.dart` repassa `portal` para `/login`,
 `/auth/google` e `/auth/apple`. O campo continua opcional por causa das versões já instaladas: sem
 ele a ordem é fixa e documentada (proprietário, lojista, oficina) em
-`Api\AuthController::resolveAccountForPortal`. Com uma conta só — quase toda a base — a resposta é
+`App\Services\Auth\PortalAccounts::resolveForPortal`. Com uma conta só — quase toda a base — a resposta é
 idêntica à de antes; com contas irmãs e sem `portal`, a pessoa entra no papel mais antigo dessa ordem
 sem ter escolhido, que é o preço de não quebrar cliente antigo.
 
@@ -183,7 +183,7 @@ existe — é o caso dos dois 403 do login social em que o portal pedido é Pain
 responde 401 para e-mail sem conta.
 
 O login social **não** cria papel novo: quando o e-mail já tem conta e nenhuma dela atende o `portal`
-pedido, a resposta é o mesmo 403 (`resolveAccountForPortal(...) ?? accountsForEmail(...)->first()`).
+pedido, a resposta é o mesmo 403 (`PortalAccounts::resolveForPortal(...) ?? forEmail(...)->first()`, em `App\Services\Auth\SocialSignIn`).
 Criar conta de lojista por Google/Apple num e-mail que já tem outro papel é decisão de produto, não
 efeito colateral.
 
@@ -197,7 +197,7 @@ confunda `slug()` com `Portal::$value`, que guarda os valores de `users.user_typ
 
 A ordem fixa do login sem `portal` é `[Owner, Dealer, Workshop]` escrita à mão, e **não**
 `Portal::cases()`: o Admin não entra, porque cliente que não manda `portal` não está pedindo o
-Painel admin. Em `portalsForEmail` é `cases()` mesmo, Admin incluído — ali a pergunta é quais áreas
+Painel admin. Em `PortalAccounts::portalsForEmail` é `cases()` mesmo, Admin incluído — ali a pergunta é quais áreas
 o e-mail abre.
 
 ## O cadastro da API ainda não cria conta irmã

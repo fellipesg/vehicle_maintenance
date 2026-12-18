@@ -111,6 +111,19 @@ class GoogleSignInTest extends TestCase
         $this->assertSame(0, User::count());
     }
 
+    public function test_the_admin_portal_never_signs_in_through_google(): void
+    {
+        $admin = User::factory()->asAdmin()->create(['email' => 'ana@gmail.com']);
+
+        $this->postGoogle($this->signToken($this->claims()), ['portal' => 'admin'])
+            ->assertForbidden()
+            ->assertJsonPath('message', 'This account does not have access to this portal.')
+            ->assertJsonMissingPath('error_code');
+
+        $this->assertNull($admin->refresh()->provider);
+        $this->assertSame(0, $admin->tokens()->count());
+    }
+
     public function test_the_id_token_is_required(): void
     {
         $this->postJson('/api/v1/auth/google', [])->assertStatus(422);

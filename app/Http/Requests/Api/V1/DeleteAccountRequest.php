@@ -17,7 +17,7 @@ use Illuminate\Validation\Validator;
  * runtime. Mesmo motivo do UpdatePasswordRequest.
  *
  * Conta que entra só por Google/Apple nunca escolheu senha (o cadastro social grava uma aleatória,
- * ver AuthController::resolveSocialUser), então não tem como passar por aqui: o caminho dela é o
+ * ver App\Services\Auth\SocialSignIn::findOrCreate), então não tem como passar por aqui: o caminho dela é o
  * link assinado de /excluir-conta, e é isso que a mensagem de erro diz.
  */
 class DeleteAccountRequest extends ApiFormRequest
