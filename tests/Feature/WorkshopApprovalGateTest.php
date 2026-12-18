@@ -116,7 +116,55 @@ class WorkshopApprovalGateTest extends TestCase
             'kilometers' => 1_000,
             'service_category' => 'mechanical',
         ])->assertStatus(403)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('error_code', 'WORKSHOP_PENDING')
+            // App publicado reconhece o 403 por esta frase: ela não pode mudar.
             ->assertJsonPath('message', 'Your workshop is still under review. You cannot create or change records yet.');
+    }
+
+    /**
+     * A recusada também é barrada, mas não pode ouvir "em análise": o app dizia a ela, para sempre,
+     * que poderia registrar OS quando a equipe aprovasse. A frase nova não contém a do pendente, para
+     * o app antigo (que compara por ela) não cair no aviso errado.
+     */
+    public function test_rejected_workshop_gets_its_own_code_and_message_through_the_api(): void
+    {
+        $user = $this->workshopUser(WorkshopStatus::Rejected);
+        $this->actingAsApiUser($user);
+
+        $this->getJson('/api/v1/me')->assertOk();
+
+        $response = $this->postJson('/api/v1/maintenances', [
+            'vehicle_id' => 1,
+            'maintenance_type' => 'Revisão',
+            'maintenance_date' => now()->toDateString(),
+            'kilometers' => 1_000,
+            'service_category' => 'mechanical',
+        ])->assertStatus(403)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('error_code', 'WORKSHOP_REJECTED')
+            ->assertJsonPath('message', 'O cadastro da sua oficina foi recusado. Fale com a equipe pelo site para entender o motivo.');
+
+        $this->assertStringNotContainsStringIgnoringCase('under review', $response->json('message'));
+        $this->assertSame(0, \App\Models\Maintenance::query()->count());
+    }
+
+    public function test_approved_workshop_writes_through_the_api_without_a_gate_code(): void
+    {
+        $user = $this->workshopUser(WorkshopStatus::Approved);
+        $this->actingAsApiUser($user);
+
+        $response = $this->postJson('/api/v1/maintenances', [
+            'vehicle_id' => 999_999,
+            'maintenance_type' => 'Revisão',
+            'maintenance_date' => now()->toDateString(),
+            'kilometers' => 1_000,
+            'service_category' => 'mechanical',
+        ]);
+
+        // Passou do portão: quem responde é a validação do controller, não o 403 da análise.
+        $this->assertNotSame(403, $response->status());
+        $this->assertNull($response->json('error_code'));
     }
 
     public function test_pending_workshop_still_opens_and_saves_minha_oficina(): void

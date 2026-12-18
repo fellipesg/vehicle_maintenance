@@ -2,8 +2,11 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\WorkshopStatus;
+use App\Models\Workshop;
 use App\Support\ApiResponse;
 use Closure;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -76,7 +79,7 @@ class EnsureWorkshopApproved
                 return $next($request);
             }
 
-            return ApiResponse::error('Your workshop is still under review. You cannot create or change records yet.', 403);
+            return $this->apiRefusal($workshop);
         }
 
         if ($request->routeIs(...self::ALLOWED_WEB_ROUTES)) {
@@ -85,5 +88,32 @@ class EnsureWorkshopApproved
 
         return redirect()->route('workshop.profile.show')
             ->with('info', 'Sua oficina ainda está em análise. Enquanto isso, você pode completar o cadastro aqui.');
+    }
+
+    /**
+     * O 403 da API diz **qual** situação barrou a escrita, em `error_code` (`WORKSHOP_PENDING` ou
+     * `WORKSHOP_REJECTED`), no mesmo formato do `WRONG_PORTAL` de `Api\AuthController`.
+     *
+     * Antes, pendente e recusada recebiam a mesma frase de "em análise", e o app (que reconhece o
+     * 403 por ela, em `lib/services/api_error.dart`) dizia à oficina recusada, para sempre, que ela
+     * poderia registrar OS quando a equipe aprovasse. A mudança é aditiva:
+     *
+     * - pendente mantém a frase em inglês **idêntica** — app publicado compara por ela, e
+     *   `.ai/rules/locale.md` só libera mexer em mensagem da API depois de confirmar isso;
+     * - recusada ganha frase própria em pt-BR. Nenhum app compara essa frase, e o app antigo, que
+     *   não conhece o `error_code`, mostra o `message` do corpo como está — então ela já sai pronta
+     *   para a tela em vez de cair no "em análise" errado.
+     */
+    private function apiRefusal(Workshop $workshop): JsonResponse
+    {
+        [$message, $errorCode] = $workshop->status === WorkshopStatus::Rejected
+            ? ['O cadastro da sua oficina foi recusado. Fale com a equipe pelo site para entender o motivo.', 'WORKSHOP_REJECTED']
+            : ['Your workshop is still under review. You cannot create or change records yet.', 'WORKSHOP_PENDING'];
+
+        $response = ApiResponse::error($message, 403);
+
+        return $response->setData(array_merge((array) $response->getData(true), [
+            'error_code' => $errorCode,
+        ]));
     }
 }
