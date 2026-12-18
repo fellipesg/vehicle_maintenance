@@ -14,6 +14,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 
 #[ObservedBy(WorkshopObserver::class)]
 class Workshop extends Model
@@ -104,6 +107,31 @@ class Workshop extends Model
     public function scopeListedPublicly(Builder $query): Builder
     {
         return $query->where('status', '!=', WorkshopStatus::Rejected->value);
+    }
+
+    /**
+     * A mesma régua, para o `workshop_id` que **chega**: o escopo fecha o que o produto oferece,
+     * isto fecha o que ele aceita. Sem as duas metades a recusada saía das listas e continuava
+     * virando autora pelo id enviado direto — uma página aberta antes da recusa, a lista em cache
+     * no app —, que é justamente o caminho para a fila do WorkshopReviewService de um cadastro
+     * negado.
+     *
+     * `$alreadyLinkedId` é a oficina que o registro em correção já tem, e continua válida mesmo
+     * recusada: é a mesma fronteira do escopo (a ficha de quem já tem registro resolve), vista do
+     * lado de cá. Sem ela, corrigir a quilometragem de uma OS antiga seria recusado por causa de
+     * uma recusa que veio depois.
+     */
+    public static function offeredRule(?int $alreadyLinkedId = null): Exists
+    {
+        return Rule::exists('workshops', 'id')->where(function (QueryBuilder $query) use ($alreadyLinkedId): void {
+            $query->where(function (QueryBuilder $query) use ($alreadyLinkedId): void {
+                $query->where('status', '!=', WorkshopStatus::Rejected->value);
+
+                if ($alreadyLinkedId !== null) {
+                    $query->orWhere('id', $alreadyLinkedId);
+                }
+            });
+        });
     }
 
     /**

@@ -4,6 +4,7 @@ namespace App\Http\Requests\Api\V1;
 
 use App\Enums\ServiceCategory;
 use App\Models\Maintenance;
+use App\Models\Workshop;
 use App\Rules\InvoiceFile;
 use App\Rules\RequiresInvoiceWhenWorkshopAssigned;
 use Illuminate\Support\Facades\Gate;
@@ -31,7 +32,7 @@ class UpdateMaintenanceRequest extends ApiFormRequest
         return [
             'workshop_id' => array_values(array_filter([
                 'nullable',
-                'exists:workshops,id',
+                Workshop::offeredRule($maintenance?->workshop_id),
                 $maintenance?->rejected_workshop_id !== null ? Rule::notIn([$maintenance->rejected_workshop_id]) : null,
             ])),
             'maintenance_type' => 'sometimes|required|string|max:100',

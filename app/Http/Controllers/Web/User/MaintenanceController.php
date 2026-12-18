@@ -22,6 +22,7 @@ use App\Services\Workshop\WorkshopLeadRecorder;
 use App\Support\AppStorage;
 use App\Support\Maintenance\MaintenanceListFilters;
 use App\Support\Vehicle\MaintenanceMileageContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -190,7 +191,7 @@ class MaintenanceController extends Controller
 
         return view('user.maintenances.edit', [
             'maintenance' => $maintenance,
-            'workshops' => $this->workshops(),
+            'workshops' => $this->workshops($maintenance->workshop_id),
             'mileage' => $vehicle !== null ? MaintenanceMileageContext::for(new Collection([$vehicle]), $maintenance) : [],
             'canViewVehicle' => $vehicle !== null && Gate::allows('view', $vehicle),
         ]);
@@ -286,7 +287,7 @@ class MaintenanceController extends Controller
         $rules = [
             'workshop_id' => array_values(array_filter([
                 'nullable',
-                'exists:workshops,id',
+                Workshop::offeredRule($maintenance?->workshop_id),
                 $maintenance?->rejected_workshop_id !== null ? Rule::notIn([$maintenance->rejected_workshop_id]) : null,
             ])),
             'workshop_contact' => ['nullable', 'string', 'max:255'],
@@ -320,6 +321,7 @@ class MaintenanceController extends Controller
             'invoices.*.mimes' => 'Apenas arquivos PDF ou XML são aceitos.',
             'invoices.*.max' => 'Cada arquivo pode ter no máximo 10 MB.',
             'workshop_id.not_in' => 'Essa oficina informou que não fez este serviço. Escolha outra oficina ou deixe sem oficina da rede.',
+            'workshop_id.exists' => 'Essa oficina não está mais na rede. Escolha outra ou deixe sem oficina da rede, com o nome no campo abaixo.',
         ]);
     }
 
@@ -353,10 +355,24 @@ class MaintenanceController extends Controller
     /**
      * @return Collection<int, Workshop>
      */
-    private function workshops(): Collection
+    /**
+     * As oficinas oferecidas no seletor (Workshop::scopeListedPublicly).
+     *
+     * Na correção de um registro, `$alreadyLinkedId` mantém na lista a oficina que ele já tem,
+     * mesmo recusada depois: sem ela o <select> abriria no placeholder (x-ui.select só renderiza
+     * <option> do mapa que recebe) e salvar uma correção de quilometragem apagaria em silêncio a
+     * autoria de uma OS que está no histórico do chassi.
+     */
+    private function workshops(?int $alreadyLinkedId = null): Collection
     {
         return Workshop::query()
-            ->listedPublicly()
+            ->where(function (Builder $query) use ($alreadyLinkedId): void {
+                $query->listedPublicly();
+
+                if ($alreadyLinkedId !== null) {
+                    $query->orWhere('id', $alreadyLinkedId);
+                }
+            })
             ->orderBy('name')
             ->get(['id', 'name', 'neighborhood', 'city', 'state']);
     }

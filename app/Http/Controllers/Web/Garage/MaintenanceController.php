@@ -124,7 +124,7 @@ class MaintenanceController extends Controller
 
         $data = $request->validate([
             'vehicle_id' => ['required', 'exists:vehicles,id'],
-            'workshop_id' => ['nullable', 'exists:workshops,id'],
+            'workshop_id' => ['nullable', Workshop::offeredRule()],
             'maintenance_type' => ['required', 'string', 'max:100'],
             'description' => ['nullable', 'string'],
             'workshop_name' => ['nullable', 'string', 'max:255'],

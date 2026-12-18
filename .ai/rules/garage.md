@@ -83,6 +83,18 @@ Duas fronteiras são decisão, não descuido, e têm teste
   `$maintenance->workshop` não passam pelo escopo, senão o nome da oficina sumiria de uma OS que já
   está no histórico do chassi.
 
+A régua tem duas metades, e a segunda é a que fecha de fato: o escopo cuida do que o produto
+**oferece**, e `Workshop::offeredRule()` cuida do que ele **aceita** — o `workshop_id` que chega
+vale nas quatro rotas de escrita (`Web\User\MaintenanceController::validateMaintenance`,
+`Web\Garage\MaintenanceController::store`, `Api\V1\StoreMaintenanceRequest` e
+`UpdateMaintenanceRequest`), porque um `exists:workshops,id` não olha a situação e uma página aberta
+antes da recusa, ou a lista em cache no app, ainda manda o id. Nas duas rotas de correção a regra
+recebe a oficina já vinculada e continua aceitando ela: é a mesma fronteira de cima, vista do lado
+de cá. Pelo mesmo motivo o seletor de correção (`MaintenanceController::workshops($alreadyLinkedId)`)
+acrescenta essa oficina à lista — o `x-ui.select` só renderiza `<option>` do mapa que recebe, então
+sem ela o campo abriria no placeholder e salvar uma correção de quilometragem apagaria a autoria da
+OS em silêncio.
+
 ## O portão da loja vale na web e na API
 `EnsureGarageApproved` protege os dois clientes: na web a loja em análise só abre `garage.profile.*`
 (lista de liberação, então rota nova nasce fechada) e na API, com `garage.approved:api` no grupo

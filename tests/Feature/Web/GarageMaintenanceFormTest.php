@@ -207,6 +207,22 @@ class GarageMaintenanceFormTest extends TestCase
         $this->assertSame('Mecânica Recusada · Campinas', $declared->workshop_name);
     }
 
+    /**
+     * O mesmo pelo id: a lista do lojista já não oferece a recusada, e o `workshop_id` enviado
+     * direto também não vira vínculo (App\Models\Workshop::offeredRule).
+     */
+    public function test_a_rejected_workshop_id_sent_directly_is_refused(): void
+    {
+        $vehicle = $this->stockVehicle($this->garage, ['current_kilometers' => 30_000, 'odometer_at_registration' => 30_000]);
+        $rejected = Workshop::factory()->rejected()->create(['name' => 'Mecânica Recusada', 'city' => 'Campinas']);
+
+        $this->actingAs($this->garage)
+            ->post(route('garage.maintenances.store'), $this->payload($vehicle, ['workshop_id' => $rejected->id]))
+            ->assertSessionHasErrors('workshop_id');
+
+        $this->assertDatabaseMissing('maintenances', ['workshop_id' => $rejected->id]);
+    }
+
     public function test_category_is_required_and_return_to_only_accepts_vehicle(): void
     {
         $vehicle = $this->stockVehicle($this->garage, ['current_kilometers' => 30_000, 'odometer_at_registration' => 30_000]);
