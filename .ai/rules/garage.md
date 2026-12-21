@@ -61,6 +61,12 @@ conta de oficina **sem** linha em `workshops` passa pelo portão (não há o que
 se registra OS nem sai selo), /admin/oficinas abre em "Todas" porque a página também é o diretório, e
 não existe `resetForDocumentChange` porque "Minha oficina" não edita o CNPJ — há teste guardando isso.
 
+No 403 da API o portão manda `error_code`: `WORKSHOP_PENDING` (frase em inglês "Your workshop is
+still under review…" **inalterada**, porque app publicado compara por ela) ou `WORKSHOP_REJECTED`
+(frase própria em pt-BR, sem "under review"). Antes as duas recebiam a frase do pendente e o app
+dizia à recusada, para sempre, que ela registraria OS quando a equipe aprovasse. Mesmo formato do
+`WRONG_PORTAL` de `Api\AuthController`; testes em `tests/Feature/WorkshopApprovalGateTest.php`.
+
 ## Oficina recusada não é oferecida
 O portão trata de **escrever**; ser **anunciada** é outra coisa, e ficou aberta até 11/12/2026: a
 equipe recusava o cadastro e a oficina seguia no diretório da rede, e podia ser escolhida como
