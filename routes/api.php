@@ -63,6 +63,35 @@ Route::prefix('v1')->group(function () {
     Route::get('/workshops', [WorkshopController::class, 'index'])->middleware('throttle:api');
     Route::get('/workshops/{id}', [WorkshopController::class, 'show'])->middleware('throttle:api');
 
+    // Conta, sessão, aparelho e sino: fora do portão de aprovação de propósito. Nada aqui escreve
+    // no domínio (histórico de chassi, veículo, convite para terceiros) — é o que a conta precisa
+    // para existir enquanto espera a análise: sair (POST /logout revoga o token), excluir a conta
+    // (exigência da App Store), trocar senha e dados pessoais, registrar o aparelho para receber o
+    // push da decisão e marcar notificação como lida. Com o portão em cima, a loja ou oficina em
+    // análise (e a recusada) levava 403 em tudo isso.
+    //
+    // Rota nova NÃO entra aqui por conveniência: o padrão é o grupo de baixo, onde escrita nasce
+    // bloqueada. ApprovalGateExemptRoutesTest trava a lista exata desta exceção.
+    Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
+        Route::post('/logout', [AuthController::class, 'logout']);
+        Route::get('/me', [AuthController::class, 'me'])->middleware('ability:profile:read');
+        Route::put('/me', [ProfileController::class, 'update'])->middleware('ability:profile:write');
+        Route::delete('/me', [ProfileController::class, 'destroy'])->middleware('ability:profile:write');
+        Route::post('/me/avatar', [ProfileController::class, 'uploadAvatar'])->middleware(['ability:profile:write', 'throttle:uploads']);
+        Route::put('/me/password', [PasswordController::class, 'update'])->middleware('ability:profile:write');
+
+        // Notificações da conta (sino). Usa as abilities de perfil, que todo token do app já tem.
+        Route::get('/notifications', [NotificationController::class, 'index'])->middleware('ability:profile:read');
+        Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount'])->middleware('ability:profile:read');
+        Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->middleware('ability:profile:write');
+        Route::post('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->middleware('ability:profile:write');
+
+        // FCM Token routes
+        Route::get('/fcm-tokens', [UserFcmTokenController::class, 'index'])->middleware('ability:fcm:write');
+        Route::post('/fcm-tokens', [UserFcmTokenController::class, 'store'])->middleware('ability:fcm:write');
+        Route::delete('/fcm-tokens/{token}', [UserFcmTokenController::class, 'destroy'])->middleware('ability:fcm:write');
+    });
+
     // Protected routes (require authentication)
     // garage.approved:api — loja em análise só lê pela API. Sem isto o portão existiria apenas
     // na web, e o app seria o caminho livre para escrever no histórico de um chassi e mandar
@@ -71,14 +100,6 @@ Route::prefix('v1')->group(function () {
     // formato do portão da loja: pelo app ela criaria OS com Selo, moveria o hodômetro de um
     // veículo e mandaria convite para terceiros (App\Http\Middleware\EnsureWorkshopApproved).
     Route::middleware(['auth:sanctum', 'throttle:api', 'garage.approved:api', 'workshop.approved:api'])->group(function () {
-        // Auth routes
-        Route::post('/logout', [AuthController::class, 'logout']);
-        Route::get('/me', [AuthController::class, 'me'])->middleware('ability:profile:read');
-        Route::put('/me', [ProfileController::class, 'update'])->middleware('ability:profile:write');
-        Route::delete('/me', [ProfileController::class, 'destroy'])->middleware('ability:profile:write');
-        Route::post('/me/avatar', [ProfileController::class, 'uploadAvatar'])->middleware(['ability:profile:write', 'throttle:uploads']);
-        Route::put('/me/password', [PasswordController::class, 'update'])->middleware('ability:profile:write');
-
         // User's vehicles (vehicles owned by authenticated user)
         Route::get('/my-vehicles', [VehicleController::class, 'myVehicles'])
             ->middleware(['ability:vehicles:read', 'etag.vehicle_list']);
@@ -177,17 +198,6 @@ Route::prefix('v1')->group(function () {
             ->scoped()
             ->middlewareFor(['index', 'show'], 'ability:workshops:read')
             ->middlewareFor(['store', 'update', 'destroy'], 'ability:workshops:write');
-
-        // Notificações da conta (sino). Usa as abilities de perfil, que todo token do app já tem.
-        Route::get('/notifications', [NotificationController::class, 'index'])->middleware('ability:profile:read');
-        Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount'])->middleware('ability:profile:read');
-        Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->middleware('ability:profile:write');
-        Route::post('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->middleware('ability:profile:write');
-
-        // FCM Token routes
-        Route::get('/fcm-tokens', [UserFcmTokenController::class, 'index'])->middleware('ability:fcm:write');
-        Route::post('/fcm-tokens', [UserFcmTokenController::class, 'store'])->middleware('ability:fcm:write');
-        Route::delete('/fcm-tokens/{token}', [UserFcmTokenController::class, 'destroy'])->middleware('ability:fcm:write');
     });
 
     require __DIR__.'/api-two-factor.php';

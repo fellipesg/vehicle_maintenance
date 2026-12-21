@@ -109,3 +109,19 @@ OS em silêncio.
 sem `Accept: application/json` receberia o redirect da web. Só na web o portão não bastava — o app
 fala pela API e era caminho livre para criar veículo, escrever no histórico de um chassi e mandar
 convite para terceiros (`/maintenances/{id}/invites`).
+
+## O que é só da conta fica fora do portão, por rota
+O portão da API bloqueia por método, e isso pegava também o que não escreve no domínio: `POST
+/logout` voltava 403 (o app limpava a sessão local e o token Sanctum seguia valendo), `DELETE /me`
+também (a App Store exige exclusão de conta dentro do app), e sem `POST /fcm-tokens` a conta em
+análise nem recebia o push da decisão. Essas rotas — logout, `/me` (ler, editar, excluir, avatar,
+senha), sino (`/notifications…`) e `/fcm-tokens` — moram num grupo `auth:sanctum` **sem**
+`garage.approved:api` nem `workshop.approved:api` em `routes/api.php`, ao lado do grupo do portão.
+As de `routes/api-two-factor.php` já estavam fora.
+
+A exceção é por rota, nunca por método nem dentro do middleware: rota nova vai para o grupo do
+portão e nasce bloqueada. `tests/Feature/Api/ApprovalGateExemptRoutesTest.php` lê as rotas
+registradas e trava a lista exata das escritas autenticadas sem portão; entrar nela é decisão — a
+rota não pode tocar veículo, histórico de chassi nem falar com terceiros. `POST
+/vehicles/{id}/export-pdf` (ability de leitura, mas POST) ficou no portão de propósito: a conta em
+análise não tem veículo para exportar.

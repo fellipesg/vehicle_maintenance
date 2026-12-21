@@ -18,6 +18,10 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * A web trabalha com lista de liberação e a API bloqueia por método: rota nova na área do lojista,
  * e endpoint novo de escrita, nascem fechados para a loja pendente — o lado seguro de errar.
+ *
+ * O que é só da conta (logout, exclusão, senha, aparelho do push, sino) não passa por aqui: mora
+ * num grupo próprio em routes/api.php, sem este middleware, e ApprovalGateExemptRoutesTest trava a
+ * lista exata. A exceção é por rota, nunca por método.
  */
 class EnsureGarageApproved
 {

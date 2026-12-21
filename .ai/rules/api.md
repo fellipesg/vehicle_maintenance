@@ -96,6 +96,10 @@ comparação é por `workshops.user_id`, e não por `tenant_id` como na `Worksho
 nulos ficariam iguais. `tests/Feature/Api/WorkshopReviewStatusApiTest.php` guarda os dois lados; o
 portão em si continua em `tests/Feature/WorkshopApprovalGateTest.php`.
 
+O 403 vale só para o domínio: logout, `/me` (inclusive `DELETE /me`), sino e `/fcm-tokens` seguem
+abertos para loja e oficina em análise ou recusadas (ver `.ai/rules/garage.md`, "O que é só da
+conta fica fora do portão, por rota").
+
 `GET /api/v1/workshops` é diretório, então não lista oficina **recusada**
 (`Workshop::scopeListedPublicly`, .ai/rules/garage.md); `GET /api/v1/workshops/{id}` continua
 resolvendo qualquer uma, porque o nome precisa aparecer na OS que ela já registrou.
