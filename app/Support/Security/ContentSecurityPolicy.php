@@ -69,6 +69,19 @@ final class ContentSecurityPolicy
     private const FONT_HOST = 'https://fonts.bunny.net';
 
     /**
+     * Botões "Continuar com o Google" e "Continuar com a Apple" (resources/js/social-login.js).
+     * Só entram nas telas de login de proprietário, lojista e oficina: o resto do site, e todo
+     * portal autenticado, continua sem esses hosts.
+     */
+    private const SOCIAL_LOGIN_ROUTES = ['login.usuario', 'login.lojista', 'login.oficina'];
+
+    private const GOOGLE_SIGN_IN_HOST = 'https://accounts.google.com';
+
+    private const APPLE_SIGN_IN_SCRIPT_HOST = 'https://appleid.cdn-apple.com';
+
+    private const APPLE_SIGN_IN_HOST = 'https://appleid.apple.com';
+
+    /**
      * Gera o nonce do pedido e o guarda onde o Blade e o @vite leem.
      */
     public static function useNonce(): string
@@ -137,6 +150,9 @@ final class ContentSecurityPolicy
         $nonce = self::nonce();
         $onAdPage = GoogleAdsense::isActiveOnCurrentPage();
         $viteOrigins = self::viteDevOrigins();
+        $socialLogin = $request->routeIs(...self::SOCIAL_LOGIN_ROUTES)
+            ? ['script' => [self::GOOGLE_SIGN_IN_HOST, self::APPLE_SIGN_IN_SCRIPT_HOST], 'frame' => [self::GOOGLE_SIGN_IN_HOST, self::APPLE_SIGN_IN_HOST]]
+            : ['script' => [], 'frame' => []];
 
         $directives = [
             'default-src' => ["'self'"],
@@ -151,12 +167,14 @@ final class ContentSecurityPolicy
                 ...self::ANALYTICS_SCRIPT_HOSTS,
                 self::TURNSTILE_HOST,
                 self::LEAFLET_HOST,
+                ...$socialLogin['script'],
                 ...($onAdPage ? ['https:'] : []),
                 ...$viteOrigins['http'],
             ],
             // O projeto é Tailwind com atributo style nos componentes, e o Turnstile injeta estilo
             // próprio. Estilo inline não executa script: o risco não se compara ao de script-src.
-            'style-src' => ["'self'", "'unsafe-inline'", self::FONT_HOST, self::LEAFLET_HOST, ...$viteOrigins['http']],
+            // O Google Identity Services puxa a folha de estilo do botão de accounts.google.com.
+            'style-src' => ["'self'", "'unsafe-inline'", self::FONT_HOST, self::LEAFLET_HOST, ...$socialLogin['script'], ...$viteOrigins['http']],
             'font-src' => ["'self'", 'data:', self::FONT_HOST],
             'img-src' => $onAdPage
                 ? ["'self'", 'data:', 'blob:', 'https:']
@@ -174,13 +192,14 @@ final class ContentSecurityPolicy
                 : [
                     "'self'",
                     ...self::ANALYTICS_CONNECT_HOSTS,
+                    ...$socialLogin['frame'],
                     ...self::configuredStorageOrigins(),
                     ...$viteOrigins['http'],
                     ...$viteOrigins['ws'],
                 ],
             'frame-src' => $onAdPage
                 ? ["'self'", self::TURNSTILE_HOST, 'https:']
-                : ["'self'", self::TURNSTILE_HOST],
+                : ["'self'", self::TURNSTILE_HOST, ...$socialLogin['frame']],
             'worker-src' => ["'self'", 'blob:'],
             'manifest-src' => ["'self'"],
         ];

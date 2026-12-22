@@ -11,7 +11,8 @@
             <x-ui.alert variant="warning" title="Este link expirou ou já foi usado.">
                 Os links de redefinição valem por {{ $expiresInMinutes }} minutos e só funcionam uma vez. Peça um novo para criar a senha.
             </x-ui.alert>
-            <x-ui.button :href="route('password.request')" size="lg" full icon="envelope">Pedir novo link</x-ui.button>
+            {{-- Com sessão, o pedido é feito em "Minha conta": /esqueci-senha é só para visitante. --}}
+            <x-ui.button :href="auth()->check() ? route('account.edit').'#senha' : route('password.request')" size="lg" full icon="envelope">Pedir novo link</x-ui.button>
         </div>
     @else
         <form method="POST" action="{{ route('password.update') }}" class="space-y-4" data-password-form>
@@ -22,7 +23,7 @@
                 <x-ui.alert variant="danger" title="Não foi possível redefinir a senha.">
                     {{ $message }}
                     <x-slot:actions>
-                        <x-ui.button :href="route('password.request')" variant="secondary" size="sm" icon="envelope">Pedir novo link</x-ui.button>
+                        <x-ui.button :href="auth()->check() ? route('account.edit').'#senha' : route('password.request')" variant="secondary" size="sm" icon="envelope">Pedir novo link</x-ui.button>
                     </x-slot:actions>
                 </x-ui.alert>
             @enderror

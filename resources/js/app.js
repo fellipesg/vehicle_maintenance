@@ -30,6 +30,7 @@ import { initAdConsent } from './ad-consent';
 import { initMaintenanceItems } from './maintenance-items';
 import { initGarageMaintenanceForms } from './garage-maintenance-form';
 import { initWorkshopAddressCep } from './workshop-address-cep';
+import { initSocialLogin } from './social-login';
 
 /**
  * Componentes <x-ui.*> primeiro (Preline: overlay, dropdown e remove-element; diálogos, confirmação,
@@ -41,7 +42,8 @@ import { initWorkshopAddressCep } from './workshop-address-cep';
  *   lugar, linha do tempo e a aba certa para #manutencao-{id};
  * - Selo da oficina: o "Compartilhar" nativo (copiar é do x-ui.copy-button);
  * - proprietário (PDF e formulário de manutenção), lojista (formulário de manutenção), oficina
- *   (itens da OS e o CEP preenchendo o endereço do perfil), admin (mapas, editor do blog, filtro de manutenções) e landing.
+ *   (itens da OS e o CEP preenchendo o endereço do perfil), admin (mapas, editor do blog, filtro de manutenções), landing
+ *   e os botões de Google e Apple das telas de login.
  * Os init são idempotentes: para HTML inserido depois (innerHTML), chame de novo o do componente com
  * o trecho como raiz, ex.: initPreline(container), initTabs(container) ou initDialogs(container).
  */
@@ -79,6 +81,7 @@ function initApp() {
     initMaintenanceItems();
     initGarageMaintenanceForms();
     initWorkshopAddressCep();
+    initSocialLogin();
 }
 
 // Módulo roda antes do DOMContentLoaded quando vem do @vite; o else cobre carregamento tardio.

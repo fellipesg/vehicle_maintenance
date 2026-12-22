@@ -24,7 +24,7 @@
         gtag('js', new Date());
         gtag('config', @json($measurementId), { allow_google_signals: false, allow_ad_personalization_signals: false, send_page_view: {{ $isPublicPage ? 'true' : 'false' }} });
         @if ($signedUp)
-        gtag('event', 'sign_up', { method: '{{ session('analytics_method') === 'workshop' ? 'workshop' : 'email' }}' });
+        gtag('event', 'sign_up', { method: '{{ in_array(session('analytics_method'), ['workshop', 'google', 'apple'], true) ? session('analytics_method') : 'email' }}' });
         @endif
         @if ($outreachRef)
         gtag('event', 'outreach_click', { campaign: 'workshop_prospect_invite' });

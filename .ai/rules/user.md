@@ -28,8 +28,8 @@ a tela `/conta` já pedia: a exclusão é irreversível e um token roubado não 
 conferida com `Hash::check` dentro do request, e não pela regra `current_password`, porque só o
 guard `web` existe em `config/auth.php` — mesmo motivo do `UpdatePasswordRequest`.
 
-Conta que entra só por Google/Apple nunca escolheu senha (o cadastro social grava uma aleatória em
-`AuthController::resolveSocialUser`) e por isso **não tem caminho pela API**: o caminho dela é o
+Conta que entra só por Google/Apple nunca escolheu senha (a gravada é aleatória, ver "Conta sem senha
+escolhida" em `.ai/rules/identity.md`) e por isso **não tem caminho pela API**: o caminho dela é o
 link assinado de `/excluir-conta`, de 1 h, que é o mesmo fluxo exigido pelo Google Play. O erro 422
 diz isso e traz a URL. Não tente adivinhar "conta social" por `provider`: quem se cadastrou por
 e-mail e vinculou um provedor depois tem `provider` preenchido e sabe a senha.

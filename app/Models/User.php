@@ -529,6 +529,14 @@ class User extends Authenticatable
         $this->pendingIdentityPassword = $password;
     }
 
+    /**
+     * Ver App\Models\Identity::hasChosenPassword().
+     */
+    public function hasChosenPassword(): bool
+    {
+        return $this->identityRecord()?->hasChosenPassword() ?? true;
+    }
+
     public function getTwoFactorSecretAttribute(): ?string
     {
         return $this->identityRecord()?->two_factor_secret;
@@ -591,12 +599,15 @@ class User extends Authenticatable
         $this->pendingIdentityPassword = null;
 
         if ($this->identity_id === null) {
-            $identity = Identity::create([
+            // Conta criada sem senha é a que nasce pelo Google ou pela Apple
+            // (App\Services\Auth\SocialSignIn). Ela não pode nascer com uma senha vazia que
+            // qualquer string confira: ganha uma aleatória, marcada como não escolhida.
+            $identity = (new Identity)->forceFill([
                 'email' => (string) $this->email,
-                // Conta criada sem senha (nunca acontece nos cadastros) não pode nascer com uma
-                // senha vazia que qualquer string confira.
                 'password' => $password ?? Str::password(40),
+                'password_is_generated' => $password === null,
             ]);
+            $identity->save();
 
             $this->identity()->associate($identity);
 
@@ -609,6 +620,6 @@ class User extends Authenticatable
 
         $identity = $this->identityRecord();
 
-        $identity?->forceFill(['password' => $password])->save();
+        $identity?->forceFill(['password' => $password, 'password_is_generated' => false])->save();
     }
 }

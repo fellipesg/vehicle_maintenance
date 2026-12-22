@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Models\Identity;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -33,8 +34,11 @@ class ResetPasswordNotification extends Notification implements ShouldQueue
     {
         $expiresInMinutes = (int) config('auth.passwords.'.config('auth.defaults.passwords', 'users').'.expire', 60);
 
+        // Quem nasceu pelo Google ou pela Apple nunca teve senha: "redefinir" não faria sentido.
+        $createsPassword = $notifiable instanceof Identity && ! $notifiable->hasChosenPassword();
+
         return (new MailMessage)
-            ->subject('Redefinir sua senha na RevisaLog')
+            ->subject($createsPassword ? 'Crie sua senha na RevisaLog' : 'Redefinir sua senha na RevisaLog')
             ->replyTo(
                 (string) config('mail.reply_to.address'),
                 (string) config('mail.reply_to.name'),
@@ -43,6 +47,7 @@ class ResetPasswordNotification extends Notification implements ShouldQueue
                 'firstName' => $this->firstName($notifiable),
                 'resetUrl' => $this->resetUrl($notifiable),
                 'expiresInMinutes' => $expiresInMinutes,
+                'createsPassword' => $createsPassword,
             ])
             ->salutation('RevisaLog');
     }

@@ -5,17 +5,26 @@ namespace App\Http\Controllers\Web;
 use App\Enums\Portal;
 use App\Enums\RegistrationSource;
 use App\Events\UserRegistered;
+use App\Exceptions\InvalidAppleIdentityTokenException;
+use App\Exceptions\InvalidGoogleIdTokenException;
 use App\Http\Controllers\Controller;
 use App\Models\Identity;
 use App\Models\User;
 use App\Rules\AvailableForUserType;
 use App\Rules\MatchesIdentityPassword;
+use App\Services\Auth\AppleIdentityTokenVerifier;
+use App\Services\Auth\GoogleIdTokenVerifier;
+use App\Services\Auth\SocialSignIn;
+use App\Services\Auth\SocialSignInResult;
+use App\Services\Auth\VerifiedSocialIdentity;
 use App\Services\User\OwnerSignupService;
 use App\Support\PortalAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\View\View;
 
@@ -30,6 +39,11 @@ use Illuminate\View\View;
  * irmã **daquele** portal — por isso ele não usa Auth::attempt, que acharia a conta pelo e-mail e
  * com contas irmãs não teria como escolher entre elas. O rate limit continua na rota
  * (throttle:auth-web) e o 2FA segue só na API, como antes desta mudança.
+ *
+ * Proprietário, lojista e oficina também entram por Google e Apple (loginWithGoogle/loginWithApple),
+ * com a mesma regra do app (App\Services\Auth\SocialSignIn): quem nasceu no celular por um desses
+ * botões não tem senha conhecida e, sem eles, ficava sem entrada na web. O Painel admin entra só
+ * por senha.
  */
 class AuthController extends Controller
 {
@@ -56,6 +70,27 @@ class AuthController extends Controller
 
     public const LOGGED_OUT_MESSAGE = 'Você saiu da sua conta.';
 
+    public const SOCIAL_LOGIN_FAILED_MESSAGE = 'Não foi possível entrar com :provider. Tente novamente.';
+
+    public const SOCIAL_ADMIN_MESSAGE = 'Esta conta entra só com e-mail e senha.';
+
+    public const SOCIAL_NO_WORKSHOP_MESSAGE = 'Não encontramos uma oficina com este e-mail. Para cadastrar a sua, use "Cadastre sua oficina".';
+
+    public const APPLE_MISSING_EMAIL_MESSAGE = 'A Apple não enviou seu e-mail. Entre de novo e permita compartilhar o e-mail — o e-mail oculto da Apple também funciona.';
+
+    /**
+     * Chave da sessão com o nonce cru do Sign in with Apple JS: a tela entrega o hash à Apple e o
+     * verificador confere o token contra o hash deste valor. Vale para uma tentativa só.
+     */
+    private const APPLE_NONCE_SESSION_KEY = 'social_login.apple_nonce';
+
+    /**
+     * Portais com Google e Apple na web. O Painel admin fica de fora.
+     *
+     * @var list<string>
+     */
+    private const SOCIAL_LOGIN_PORTALS = ['usuario', 'lojista', 'oficina'];
+
     public function __construct(private OwnerSignupService $ownerSignup) {}
 
     public function showLoginHub(Request $request): View
@@ -73,7 +108,64 @@ class AuthController extends Controller
         return view('auth.login', [
             'portal' => $portal,
             'portalConfig' => $this->portalConfig($portal),
+            'socialLogin' => $this->socialLoginConfig($portal),
         ]);
+    }
+
+    public function loginWithGoogle(Request $request, string $portal, GoogleIdTokenVerifier $tokens, SocialSignIn $socialSignIn): RedirectResponse
+    {
+        abort_unless(in_array($portal, self::SOCIAL_LOGIN_PORTALS, true), 404);
+
+        $request->validate(['credential' => ['required', 'string']]);
+
+        try {
+            $identity = $tokens->verify((string) $request->input('credential'));
+        } catch (InvalidGoogleIdTokenException $exception) {
+            Log::warning('Web Google sign-in rejected', ['reason' => $exception->getMessage()]);
+
+            return $this->socialLoginFailed('Google');
+        }
+
+        return $this->socialLoginResponse(
+            $request,
+            $socialSignIn->attempt(VerifiedSocialIdentity::fromGoogle($identity), $portal, refuseAdminAccounts: true),
+            $portal,
+            provider: 'Google',
+        );
+    }
+
+    public function loginWithApple(Request $request, string $portal, AppleIdentityTokenVerifier $tokens, SocialSignIn $socialSignIn): RedirectResponse
+    {
+        abort_unless(in_array($portal, self::SOCIAL_LOGIN_PORTALS, true), 404);
+
+        $request->validate([
+            'id_token' => ['required', 'string'],
+            'name' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $rawNonce = $request->session()->pull(self::APPLE_NONCE_SESSION_KEY);
+
+        if (! is_string($rawNonce) || $rawNonce === '') {
+            return $this->socialLoginFailed('Apple');
+        }
+
+        try {
+            $identity = $tokens->verify((string) $request->input('id_token'), $rawNonce);
+        } catch (InvalidAppleIdentityTokenException $exception) {
+            Log::warning('Web Apple sign-in rejected', ['reason' => $exception->getMessage()]);
+
+            return $this->socialLoginFailed('Apple');
+        }
+
+        // A Apple manda o nome só na primeira autorização, e só para o navegador.
+        $name = $request->filled('name') ? trim((string) $request->input('name')) : null;
+
+        return $this->socialLoginResponse(
+            $request,
+            $socialSignIn->attempt(VerifiedSocialIdentity::fromApple($identity, $name), $portal, refuseAdminAccounts: true),
+            $portal,
+            provider: 'Apple',
+        );
     }
 
     public function login(Request $request, string $portal): RedirectResponse
@@ -184,6 +276,122 @@ class AuthController extends Controller
         $request->session()->regenerateToken();
 
         return redirect()->route('home')->with('success', self::LOGGED_OUT_MESSAGE);
+    }
+
+    /**
+     * O que a tela precisa para desenhar os botões de Google e Apple, ou null quando nenhum vale
+     * para este portal (admin) ou nenhum está configurado.
+     *
+     * O nonce da Apple nasce aqui, a cada abertura da tela: o cru fica na sessão e a tela recebe só
+     * o hash, que a Apple grava no token.
+     *
+     * @return array{google: array{client_id: string, url: string}|null, apple: array{client_id: string, redirect_uri: string, nonce: string, url: string}|null}|null
+     */
+    private function socialLoginConfig(string $portal): ?array
+    {
+        if (! in_array($portal, self::SOCIAL_LOGIN_PORTALS, true)) {
+            return null;
+        }
+
+        $googleClientId = (string) config('services.google.web_client_id');
+        $appleClientId = (string) config('services.apple.web_client_id');
+        $appleRedirectUri = (string) config('services.apple.web_redirect_uri');
+
+        $google = $googleClientId === '' ? null : [
+            'client_id' => $googleClientId,
+            'url' => route('login.google', $portal),
+        ];
+
+        $apple = null;
+
+        if ($appleClientId !== '' && $appleRedirectUri !== '') {
+            $rawNonce = Str::random(40);
+            session()->put(self::APPLE_NONCE_SESSION_KEY, $rawNonce);
+
+            $apple = [
+                'client_id' => $appleClientId,
+                'redirect_uri' => $appleRedirectUri,
+                'nonce' => hash('sha256', $rawNonce),
+                'url' => route('login.apple', $portal),
+            ];
+        }
+
+        if ($google === null && $apple === null) {
+            return null;
+        }
+
+        return ['google' => $google, 'apple' => $apple];
+    }
+
+    /**
+     * O resultado do login social virando sessão e redirect, com as mesmas saídas do login por
+     * senha: porta errada aponta a área certa, e entrar regenera a sessão.
+     */
+    private function socialLoginResponse(Request $request, SocialSignInResult $result, string $portal, string $provider): RedirectResponse
+    {
+        if ($result->status === SocialSignInResult::WRONG_PORTAL) {
+            $identity = $this->identityForEmail($result->email, $result->caseInsensitiveEmail);
+
+            if ($identity === null) {
+                // Sem conta no e-mail, só a oficina recusa (login social não cria oficina).
+                return back()->withErrors([
+                    'credentials' => self::LOGIN_PORTALS[$portal] === Portal::Workshop
+                        ? self::SOCIAL_NO_WORKSHOP_MESSAGE
+                        : $this->socialLoginFailedMessage($provider),
+                ]);
+            }
+
+            return $this->wrongPortalResponse($identity);
+        }
+
+        if (! $result->succeeded()) {
+            return back()->withErrors([
+                'credentials' => match ($result->status) {
+                    SocialSignInResult::ADMIN_REQUIRES_PASSWORD => self::SOCIAL_ADMIN_MESSAGE,
+                    SocialSignInResult::MISSING_EMAIL => self::APPLE_MISSING_EMAIL_MESSAGE,
+                    default => $this->socialLoginFailedMessage($provider),
+                },
+            ]);
+        }
+
+        Auth::login($result->user);
+        $request->session()->regenerate();
+
+        $redirect = redirect()->to($this->redirectAfterLogin($request, $result->user, self::LOGIN_PORTALS[$portal]));
+
+        if ($result->isNewUser) {
+            $redirect->with('analytics_event', 'sign_up')
+                ->with('analytics_method', Str::lower($provider));
+        }
+
+        return $redirect;
+    }
+
+    private function socialLoginFailed(string $provider): RedirectResponse
+    {
+        return back()->withErrors([
+            'credentials' => $this->socialLoginFailedMessage($provider),
+        ]);
+    }
+
+    private function socialLoginFailedMessage(string $provider): string
+    {
+        return str_replace(':provider', $provider === 'Apple' ? 'a Apple' : 'o Google', self::SOCIAL_LOGIN_FAILED_MESSAGE);
+    }
+
+    private function identityForEmail(?string $email, bool $caseInsensitive): ?Identity
+    {
+        if ($email === null || $email === '') {
+            return null;
+        }
+
+        return Identity::query()
+            ->when(
+                $caseInsensitive,
+                fn ($query) => $query->whereRaw('lower(email) = ?', [mb_strtolower($email)]),
+                fn ($query) => $query->where('email', $email),
+            )
+            ->first();
     }
 
     private function portalIsValid(string $portal): bool

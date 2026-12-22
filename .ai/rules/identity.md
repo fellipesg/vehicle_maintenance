@@ -64,6 +64,26 @@ pelo `identity_id` — nunca por adivinhação pelo e-mail.
 customizado sem ganho nenhum. Trocar a senha roda o token de **todas** as irmãs
 (`Identity::changePasswordTo()`).
 
+## Conta sem senha escolhida cria a dela por e-mail, nunca só pela sessão
+Quem nasce pelo Google ou pela Apple tem uma senha aleatória que ninguém conhece.
+`SocialSignIn::findOrCreate` cria a conta **sem** `password`, `User::save()` gera uma e liga
+`identities.password_is_generated`; `Identity::changePasswordTo()` e qualquer escrita de
+`$user->password` desligam. Quem lê é `hasChosenPassword()` (na identidade e na conta) e, no app,
+`has_password` no `UserResource`, só na própria conta.
+
+A marca decide **texto de tela**, não autorização: `/conta` e o app trocam "Alterar senha" por "Criar
+senha", que manda o link do broker para o e-mail da conta (`account.password-link`; no app,
+`POST /password/forgot`). Não aceite senha nova sem a atual para conta marcada: uma sessão ou um
+token roubado bastaria para tomar a conta, que é o que `UpdateAccountRequest` já evita na troca de
+e-mail.
+
+Não houve backfill: nas contas sociais anteriores à marca, quem nasceu pelo provedor e quem só o
+vinculou depois são iguais no banco. Elas ficam como "tem senha", e por isso a tela de troca também
+oferece o link.
+
+`/redefinir-senha` fica **fora** do `guest`: o link pedido em "Minha conta" abre no mesmo navegador,
+já logado. Depois de salvar, a sessão sai e a pessoa entra com a senha nova.
+
 ## Ler a identidade é sempre `loadMissing`
 `Model::preventLazyLoading` está ligado fora de produção e a identidade é lida na autenticação de
 **toda** requisição: uma violação ali derruba a sessão em vez de responder. Por isso
@@ -167,7 +187,7 @@ tem identidade e o papel não, o cadastro pede **a senha dessa identidade**
 o perfil antes de digitar e-mail e senha, e `login_page.dart` repassa `portal` para `/login`,
 `/auth/google` e `/auth/apple`. O campo continua opcional por causa das versões já instaladas: sem
 ele a ordem é fixa e documentada (proprietário, lojista, oficina) em
-`Api\AuthController::resolveAccountForPortal`. Com uma conta só — quase toda a base — a resposta é
+`App\Services\Auth\PortalAccounts::resolveForPortal`. Com uma conta só — quase toda a base — a resposta é
 idêntica à de antes; com contas irmãs e sem `portal`, a pessoa entra no papel mais antigo dessa ordem
 sem ter escolhido, que é o preço de não quebrar cliente antigo.
 
@@ -183,7 +203,7 @@ existe — é o caso dos dois 403 do login social em que o portal pedido é Pain
 responde 401 para e-mail sem conta.
 
 O login social **não** cria papel novo: quando o e-mail já tem conta e nenhuma dela atende o `portal`
-pedido, a resposta é o mesmo 403 (`resolveAccountForPortal(...) ?? accountsForEmail(...)->first()`).
+pedido, a resposta é o mesmo 403 (`PortalAccounts::resolveForPortal(...) ?? forEmail(...)->first()`, em `App\Services\Auth\SocialSignIn`).
 Criar conta de lojista por Google/Apple num e-mail que já tem outro papel é decisão de produto, não
 efeito colateral.
 
@@ -197,7 +217,7 @@ confunda `slug()` com `Portal::$value`, que guarda os valores de `users.user_typ
 
 A ordem fixa do login sem `portal` é `[Owner, Dealer, Workshop]` escrita à mão, e **não**
 `Portal::cases()`: o Admin não entra, porque cliente que não manda `portal` não está pedindo o
-Painel admin. Em `portalsForEmail` é `cases()` mesmo, Admin incluído — ali a pergunta é quais áreas
+Painel admin. Em `PortalAccounts::portalsForEmail` é `cases()` mesmo, Admin incluído — ali a pergunta é quais áreas
 o e-mail abre.
 
 ## O cadastro da API ainda não cria conta irmã
@@ -207,12 +227,8 @@ recebe "e-mail já cadastrado", sem a saída que o web oferece (pedir a senha da
 uma de "já conhecemos este e-mail, confirme a senha" —, como em "Endereço é da empresa, não da conta"
 (`.ai/rules/api.md`).
 
-Outro buraco é do lado do app, anotado aqui porque a API o atende há tempo: `LoginPortal.showInHub`
-não inclui `oficina`, então o card não aparece no hub e nenhuma oficina entra pelo app — embora o
-app tenha o papel inteiro construído (fluxo por chassi, OS com modelos de garantia, estado
-"aguardando o proprietário") e `AuthControllerTest::test_workshop_can_login_via_oficina_portal` prove
-que a API aceita. Ligar a flag pede junto o estado de oficina **em análise**, que o app não trata
-(ver "Oficina em análise só lê pela API" em `.ai/rules/api.md`).
+Do lado do app, `LoginPortal.showInHub` passou a incluir `oficina` (PR 33 do app), junto com o estado
+de oficina **em análise**; o Painel admin continua fora do app.
 
 ## Fábricas
 `User::factory()` cria a identidade sozinha (é o `User::save()` que faz isso), então a suíte inteira

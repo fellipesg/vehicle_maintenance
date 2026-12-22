@@ -18,6 +18,8 @@ use Illuminate\Validation\Rule;
  */
 class UpdateAccountRequest extends FormRequest
 {
+    public const CREATE_PASSWORD_FIRST_MESSAGE = 'Sua conta ainda não tem senha. Crie uma em "Senha", nesta página, antes de trocar o e-mail.';
+
     public function authorize(): bool
     {
         return $this->user() !== null;
@@ -57,6 +59,9 @@ class UpdateAccountRequest extends FormRequest
      */
     public function messages(): array
     {
+        // Quem nasceu pelo Google ou pela Apple não tem senha para informar: diz o que fazer antes.
+        $hasChosenPassword = $this->user()?->hasChosenPassword() ?? true;
+
         return [
             'name.required' => 'Informe seu nome.',
             'name.max' => 'O nome pode ter no máximo 255 caracteres.',
@@ -65,8 +70,12 @@ class UpdateAccountRequest extends FormRequest
             'email.max' => 'O e-mail pode ter no máximo 255 caracteres.',
             'email.unique' => 'Este e-mail já é usado por outra conta.',
             'phone.regex' => 'Informe o telefone com DDD, só números (10 ou 11 dígitos).',
-            'current_password.required' => 'Para trocar o e-mail, informe sua senha atual.',
-            'current_password.current_password' => 'A senha atual não confere.',
+            'current_password.required' => $hasChosenPassword
+                ? 'Para trocar o e-mail, informe sua senha atual.'
+                : self::CREATE_PASSWORD_FIRST_MESSAGE,
+            'current_password.current_password' => $hasChosenPassword
+                ? 'A senha atual não confere.'
+                : self::CREATE_PASSWORD_FIRST_MESSAGE,
         ];
     }
 

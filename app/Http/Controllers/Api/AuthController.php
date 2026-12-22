@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Enums\Portal;
 use App\Enums\RegistrationSource;
 use App\Events\UserRegistered;
 use App\Exceptions\InvalidAppleIdentityTokenException;
@@ -17,13 +16,15 @@ use App\Http\Resources\Api\V1\UserResource;
 use App\Models\User;
 use App\Services\Auth\AppleIdentityTokenVerifier;
 use App\Services\Auth\GoogleIdTokenVerifier;
+use App\Services\Auth\PortalAccounts;
+use App\Services\Auth\SocialSignIn;
+use App\Services\Auth\SocialSignInResult;
+use App\Services\Auth\VerifiedSocialIdentity;
 use App\Services\TenantService;
 use App\Support\ApiResponse;
 use App\Support\SanctumMobileToken;
 use Dedoc\Scramble\Attributes\Endpoint;
 use Dedoc\Scramble\Attributes\Group;
-use Illuminate\Database\Eloquent\Collection as EloquentCollection;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -93,8 +94,7 @@ class AuthController extends Controller
             return ApiResponse::error('Invalid login credentials', 401);
         }
 
-        $portal = $request->filled('portal') ? $request->string('portal')->toString() : null;
-        $user = $this->resolveAccountForPortal((string) $request->email, $portal);
+        $user = app(PortalAccounts::class)->resolveForPortal((string) $request->email, $this->requestedPortal($request));
 
         if ($user === null) {
             return $this->wrongPortalResponse((string) $request->email);
@@ -220,11 +220,15 @@ class AuthController extends Controller
                 ->redirectUrl($redirectUri)
                 ->user();
 
-            ['user' => $user, 'is_new' => $isNewUser] = $this->findOrCreateSocialUser(
-                provider: $provider,
-                providerId: (string) $socialUser->getId(),
-                email: $socialUser->getEmail(),
-                name: $socialUser->getName(),
+            ['user' => $user, 'is_new' => $isNewUser] = app(SocialSignIn::class)->findOrCreate(
+                new VerifiedSocialIdentity(
+                    provider: $provider,
+                    subject: (string) $socialUser->getId(),
+                    email: $socialUser->getEmail(),
+                    emailVerified: false,
+                    name: $socialUser->getName(),
+                    matchEmailCaseInsensitively: false,
+                ),
                 avatar: $socialUser->getAvatar(),
             );
 
@@ -264,9 +268,10 @@ class AuthController extends Controller
     )]
     /**
      * Login nativo com Google: o app (google_sign_in) envia o ID token, conferido aqui contra as chaves
-     * do Google. Mesmas regras de portal e de vínculo por e-mail do login com a Apple.
+     * do Google. As regras de portal e de vínculo por e-mail são as do `SocialSignIn`, as mesmas da
+     * Apple e da web.
      */
-    public function loginWithGoogle(GoogleLoginRequest $request, GoogleIdTokenVerifier $tokens): JsonResponse
+    public function loginWithGoogle(GoogleLoginRequest $request, GoogleIdTokenVerifier $tokens, SocialSignIn $socialSignIn): JsonResponse
     {
         try {
             $identity = $tokens->verify($request->string('id_token')->toString());
@@ -276,54 +281,13 @@ class AuthController extends Controller
             return ApiResponse::error('Unable to authenticate with Google.', 401);
         }
 
-        $portal = $request->filled('portal') ? $request->string('portal')->toString() : null;
-        $existing = User::query()
-            ->where('provider', 'google')
-            ->where('provider_id', $identity->subject)
-            ->first()
-            ?? $this->resolveAccountForPortal($identity->email, $portal, caseInsensitive: true)
-            ?? $this->accountsForEmail($identity->email, caseInsensitive: true)->first();
-
-        if ($existing && $portal && ! $this->userMatchesPortal($existing, $portal)) {
-            return $this->wrongPortalResponse($existing->email, caseInsensitive: true);
-        }
-
-        // E-mail sem conta nenhuma pedindo Painel admin ou oficina: login social não cria esses
-        // papéis. Passa pelo mesmo helper, que sem área a sugerir devolve o 403 pelado.
-        if (! $existing && in_array($portal, [Portal::Admin->slug(), Portal::Workshop->slug()], true)) {
-            return $this->wrongPortalResponse($identity->email, caseInsensitive: true);
-        }
-
-        try {
-            ['user' => $user, 'is_new' => $isNewUser] = $this->findOrCreateSocialUser(
-                provider: 'google',
-                providerId: $identity->subject,
-                email: $identity->email,
-                name: $identity->name,
-                avatar: null,
-                userType: $portal === 'lojista' ? 'garage' : null,
-            );
-        } catch (UniqueConstraintViolationException) {
-            return ApiResponse::error('Unable to authenticate with Google.', 409);
-        }
-
-        if ($user->email_verified_at === null) {
-            $user->email_verified_at = now();
-            $user->save();
-        }
-
-        if ($isNewUser) {
-            UserRegistered::dispatch($user, RegistrationSource::Oauth);
-        }
-
-        if ($twoFactorResponse = $this->maybeIssueTwoFactorChallenge($user)) {
-            return $twoFactorResponse;
-        }
-
-        return SanctumMobileToken::loginResponse($user);
+        return $this->socialSignInResponse(
+            $socialSignIn->attempt(VerifiedSocialIdentity::fromGoogle($identity), $this->requestedPortal($request)),
+            providerLabel: 'Google',
+        );
     }
 
-    public function loginWithApple(AppleLoginRequest $request, AppleIdentityTokenVerifier $tokens): JsonResponse
+    public function loginWithApple(AppleLoginRequest $request, AppleIdentityTokenVerifier $tokens, SocialSignIn $socialSignIn): JsonResponse
     {
         try {
             $identity = $tokens->verify(
@@ -336,133 +300,34 @@ class AuthController extends Controller
             return ApiResponse::error('Unable to authenticate with Apple.', 401);
         }
 
-        $portal = $request->filled('portal') ? $request->string('portal')->toString() : null;
-        $existing = User::query()
-            ->where('provider', 'apple')
-            ->where('provider_id', $identity->subject)
-            ->first();
+        $name = $request->filled('name') ? $request->string('name')->toString() : null;
 
-        if (! $existing && $identity->email) {
-            // Com contas irmãs, a do portal pedido; sem nenhuma do portal, a primeira do e-mail —
-            // é ela que faz a checagem logo abaixo responder 403, como antes desta mudança. Login
-            // social **não** cria papel novo para um e-mail que já tem conta.
-            $existing = $this->resolveAccountForPortal($identity->email, $portal)
-                ?? $this->accountsForEmail($identity->email)->first();
-        }
-
-        if ($existing && $portal && ! $this->userMatchesPortal($existing, $portal)) {
-            return $this->wrongPortalResponse($existing->email);
-        }
-
-        // Como no Google: sem conta no e-mail, estes dois papéis não nascem por login social. O
-        // helper devolve o 403 pelado, porque não há área a sugerir (a Apple pode nem ter mandado
-        // e-mail).
-        if (! $existing && in_array($portal, [Portal::Admin->slug(), Portal::Workshop->slug()], true)) {
-            return $this->wrongPortalResponse($identity->email);
-        }
-
-        if (! $existing && ! $identity->email) {
-            return ApiResponse::error('Apple did not share an email address.', 422);
-        }
-
-        try {
-            ['user' => $user, 'is_new' => $isNewUser] = $this->findOrCreateSocialUser(
-                provider: 'apple',
-                providerId: $identity->subject,
-                email: $identity->email,
-                name: $request->filled('name') ? $request->string('name')->toString() : null,
-                avatar: null,
-                userType: $portal === 'lojista' ? 'garage' : null,
-            );
-        } catch (UniqueConstraintViolationException) {
-            return ApiResponse::error('Unable to authenticate with Apple.', 409);
-        }
-
-        if ($identity->emailVerified && $user->email_verified_at === null) {
-            $user->email_verified_at = now();
-            $user->save();
-        }
-
-        if ($isNewUser) {
-            UserRegistered::dispatch($user, RegistrationSource::Oauth);
-        }
-
-        if ($twoFactorResponse = $this->maybeIssueTwoFactorChallenge($user)) {
-            return $twoFactorResponse;
-        }
-
-        return SanctumMobileToken::loginResponse($user);
+        return $this->socialSignInResponse(
+            $socialSignIn->attempt(VerifiedSocialIdentity::fromApple($identity, $name), $this->requestedPortal($request)),
+            providerLabel: 'Apple',
+        );
     }
 
     /**
-     * @return array{user: User, is_new: bool}
+     * O resultado do login social no formato que o app já entende — as frases em inglês são as de
+     * sempre, porque o app 1.x compara algumas delas.
      */
-    private function findOrCreateSocialUser(
-        string $provider,
-        string $providerId,
-        ?string $email,
-        ?string $name,
-        ?string $avatar,
-        ?string $userType = null,
-    ): array {
-        $user = User::query()
-            ->where('provider', $provider)
-            ->where('provider_id', $providerId)
-            ->first();
+    private function socialSignInResponse(SocialSignInResult $result, string $providerLabel): JsonResponse
+    {
+        return match ($result->status) {
+            SocialSignInResult::WRONG_PORTAL => $this->wrongPortalResponse($result->email, $result->caseInsensitiveEmail),
+            // Sem conta a sugerir: a mesma recusa pelada de quando o e-mail não tem conta.
+            SocialSignInResult::ADMIN_REQUIRES_PASSWORD => $this->wrongPortalResponse(null),
+            SocialSignInResult::MISSING_EMAIL => ApiResponse::error('Apple did not share an email address.', 422),
+            SocialSignInResult::CONFLICT => ApiResponse::error("Unable to authenticate with {$providerLabel}.", 409),
+            default => $this->maybeIssueTwoFactorChallenge($result->user)
+                ?? SanctumMobileToken::loginResponse($result->user),
+        };
+    }
 
-        if ($user) {
-            if ($avatar && $user->avatar !== $avatar) {
-                $user->update(['avatar' => $avatar]);
-            }
-
-            return ['user' => $user, 'is_new' => false];
-        }
-
-        if (filled($email)) {
-            // Com identidade compartilhada o e-mail pode ter uma conta por papel: o vínculo do
-            // provedor vai para a conta do papel que o app pediu (userType), e não para a primeira
-            // linha que o e-mail achar.
-            $user = $this->resolveAccountForPortal(
-                $email,
-                $userType === 'garage' ? 'lojista' : null,
-            ) ?? $this->accountsForEmail($email)->first();
-        }
-
-        if ($user) {
-            $user->update(array_filter([
-                'provider' => $provider,
-                'provider_id' => $providerId,
-                'avatar' => $avatar,
-            ], fn (?string $value): bool => $value !== null));
-
-            return ['user' => $user, 'is_new' => false];
-        }
-
-        if (! filled($email)) {
-            throw new \InvalidArgumentException('OAuth provider did not return an email.');
-        }
-
-        $user = DB::transaction(function () use ($email, $name, $provider, $providerId, $avatar, $userType): User {
-            $attributes = [
-                'name' => filled($name) ? $name : 'Usuário',
-                'email' => $email,
-                'provider' => $provider,
-                'provider_id' => $providerId,
-                'avatar' => $avatar,
-                'password' => Hash::make(uniqid()),
-            ];
-
-            if ($userType !== null) {
-                $attributes['user_type'] = $userType;
-            }
-
-            $user = User::create($attributes);
-            (new TenantService)->createForUser($user);
-
-            return $user->refresh();
-        });
-
-        return ['user' => $user, 'is_new' => true];
+    private function requestedPortal(Request $request): ?string
+    {
+        return $request->filled('portal') ? $request->string('portal')->toString() : null;
     }
 
     private function maybeIssueTwoFactorChallenge(User $user): ?JsonResponse
@@ -475,41 +340,6 @@ class AuthController extends Controller
         }
 
         return null;
-    }
-
-    /**
-     * A conta deste e-mail que atende o portal pedido.
-     *
-     * Com identidade compartilhada um e-mail pode ter uma conta por papel, e `where('email')->first()`
-     * passaria a devolver uma linha qualquer. O app manda `portal` nos três caminhos de entrada —
-     * a escolha do hub (`login_hub_page.dart`) chega em `/login`, `/auth/google` e `/auth/apple` —,
-     * então a escolha é dele.
-     *
-     * `portal` segue **opcional** por causa das versões já instaladas: sem ele a ordem é fixa e
-     * documentada (proprietário, lojista, oficina). Com uma conta só, o caso de quase toda a base,
-     * é sempre a mesma conta de sempre. Com contas irmãs e sem `portal`, a pessoa entra no papel
-     * mais antigo dessa ordem sem ter escolhido — é o preço de não quebrar cliente antigo, e o
-     * motivo de o campo não poder virar obrigatório sem forçar atualização do app.
-     */
-    private function resolveAccountForPortal(string $email, ?string $portal, bool $caseInsensitive = false): ?User
-    {
-        $accounts = $this->accountsForEmail($email, $caseInsensitive);
-
-        if ($portal !== null) {
-            return $accounts->first(fn (User $user): bool => $this->userMatchesPortal($user, $portal));
-        }
-
-        // Proprietário, lojista, oficina — e **não** `Portal::cases()`, que traria o Admin para a
-        // ordem. Cliente que não manda `portal` não está pedindo o Painel admin.
-        foreach ([Portal::Owner, Portal::Dealer, Portal::Workshop] as $candidate) {
-            $match = $accounts->first(fn (User $user): bool => $candidate->matches($user));
-
-            if ($match !== null) {
-                return $match;
-            }
-        }
-
-        return $accounts->first();
     }
 
     /**
@@ -533,7 +363,7 @@ class AuthController extends Controller
     private function wrongPortalResponse(?string $email, bool $caseInsensitive = false): JsonResponse
     {
         $response = ApiResponse::error('This account does not have access to this portal.', 403);
-        $portals = $this->portalsForEmail($email, $caseInsensitive);
+        $portals = app(PortalAccounts::class)->portalsForEmail($email, $caseInsensitive);
 
         if ($portals === []) {
             return $response;
@@ -543,60 +373,5 @@ class AuthController extends Controller
             'error_code' => 'WRONG_PORTAL',
             'data' => ['portals' => $portals],
         ]));
-    }
-
-    /**
-     * As áreas que este e-mail abre, na ordem do hub — a mesma de `Identity::accessiblePortals`.
-     *
-     * O `portal` é a palavra que o app devolve em `POST /api/v1/login` (`App\Enums\Portal::slug`) e
-     * o `label` é o nome do perfil que o web já mostra, para o app não manter um segundo glossário.
-     *
-     * @return list<array{portal: string, label: string}>
-     */
-    private function portalsForEmail(?string $email, bool $caseInsensitive = false): array
-    {
-        if ($email === null || $email === '') {
-            return [];
-        }
-
-        $accounts = $this->accountsForEmail($email, $caseInsensitive);
-        $portals = [];
-
-        // `Portal::cases()` já está na ordem do hub (proprietário, lojista, oficina, admin), e aqui
-        // o Admin entra: é uma área que o e-mail abre de verdade.
-        foreach (Portal::cases() as $portal) {
-            if ($accounts->contains(fn (User $user): bool => $portal->matches($user))) {
-                $portals[] = ['portal' => $portal->slug(), 'label' => $portal->label()];
-            }
-        }
-
-        return $portals;
-    }
-
-    /**
-     * Todas as contas deste e-mail, em ordem estável. Um e-mail pode ter uma conta por papel.
-     *
-     * @return EloquentCollection<int, User>
-     */
-    private function accountsForEmail(string $email, bool $caseInsensitive = false): EloquentCollection
-    {
-        return User::query()
-            ->when(
-                $caseInsensitive,
-                fn ($query) => $query->whereRaw('lower(email) = ?', [mb_strtolower($email)]),
-                fn ($query) => $query->where('email', $email),
-            )
-            ->orderBy('id')
-            ->get();
-    }
-
-    /**
-     * O `portal` chega como a palavra que o app mandou. Quem decide se a conta atende é o enum
-     * (`App\Enums\Portal::matches`), para a comparação não existir escrita duas vezes; palavra que
-     * não é de portal nenhum vira recusa, como antes.
-     */
-    private function userMatchesPortal(User $user, string $portal): bool
-    {
-        return Portal::fromSlug($portal)?->matches($user) ?? false;
     }
 }

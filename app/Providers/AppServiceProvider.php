@@ -138,6 +138,12 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(20)->by('password-forgot-ip|'.$request->ip()),
         ]);
 
+        // Link de criar senha pedido em "Minha conta": vai sempre para o e-mail da própria conta,
+        // então a chave é ela. O broker ainda segura 1 minuto entre dois envios.
+        RateLimiter::for('account-password-link', fn (Request $request) => [
+            Limit::perMinutes(15, 5)->by('account-password-link|'.($request->user()?->id ?: $request->ip())),
+        ]);
+
         // Claiming a vehicle is guarded by plate + RENAVAM, so cap the guesses per account.
         RateLimiter::for('vehicle-link', fn (Request $request) => Limit::perMinute(10)->by(
             'vehicle-link|'.($request->user()?->id ?: $request->ip()),
@@ -346,6 +352,12 @@ class AppServiceProvider extends ServiceProvider
 
         if ($request->is('api/v1/auth/apple')) {
             return 'oauth:apple|'.$request->ip();
+        }
+
+        // Login web por Google/Apple: não há e-mail digitado, então o balde é do provedor e do
+        // aparelho, separado da cota de senha.
+        if ($request->routeIs('login.google', 'login.apple')) {
+            return 'oauth-web:'.$request->route()->getName().'|'.$request->ip();
         }
 
         if ($request->is('api/v1/auth/*/callback')) {
