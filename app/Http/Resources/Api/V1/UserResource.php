@@ -63,6 +63,9 @@ class UserResource extends JsonResource
             'features' => $this->when($this->isOwnAccount($request), fn (): array => [
                 'maintenance_photos' => MaintenancePhotoAccess::allows($this->resource),
             ]),
+            // false = nasceu pelo Google ou pela Apple e ainda não criou senha: o app oferece "Criar
+            // senha" (POST /password/forgot) no lugar de pedir a atual. Só na própria conta.
+            'has_password' => $this->when($this->isOwnAccount($request), fn (): bool => $this->hasChosenPassword()),
             'has_two_factor_enabled' => $this->hasTwoFactorEnabled(),
             'vehicles' => $this->whenLoaded('currentVehicles', fn (): Collection => $this->currentVehiclesFor($request)),
             'created_at' => $this->created_at?->toIso8601String(),

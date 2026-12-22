@@ -15,6 +15,7 @@ use App\Support\PortalAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Route;
 use Illuminate\View\View;
 
@@ -34,6 +35,7 @@ class AccountController extends Controller
 
         return view('account.edit', [
             'user' => $user,
+            'hasPassword' => $user->hasChosenPassword(),
             'accountLabel' => PortalAccess::accountLabel($user),
             'homeUrl' => PortalAccess::homeUrl($user),
             'businessProfile' => $this->businessProfile($user),
@@ -124,6 +126,25 @@ class AccountController extends Controller
         $request->session()->regenerate();
 
         return redirect()->route('account.edit')->with('success', 'Senha alterada. Use a senha nova na próxima vez que entrar.');
+    }
+
+    /**
+     * Manda o link de criar senha para o e-mail da própria conta. Quem nasceu pelo Google ou pela
+     * Apple não tem senha atual para informar, e aceitar uma nova sem conferir nada faria de uma
+     * sessão aberta o bastante para tomar a conta: a prova é abrir o e-mail.
+     */
+    public function sendPasswordLink(Request $request): RedirectResponse
+    {
+        $status = Password::sendResetLink(['email' => (string) $request->user()->email]);
+
+        return redirect()->route('account.edit')->with(
+            $status === Password::RESET_LINK_SENT ? 'success' : 'warning',
+            match ($status) {
+                Password::RESET_LINK_SENT => 'Enviamos o link para '.$request->user()->email.'. Se não chegar em alguns minutos, confira o spam.',
+                Password::RESET_THROTTLED => 'Acabamos de enviar um link. Aguarde 1 minuto antes de pedir outro.',
+                default => 'Não foi possível enviar o link agora. Tente de novo em alguns minutos.',
+            },
+        );
     }
 
     public function destroy(DeleteAccountRequest $request, DeleteUserAccount $deleteUserAccount): RedirectResponse

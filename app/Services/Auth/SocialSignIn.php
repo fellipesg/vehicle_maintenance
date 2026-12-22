@@ -9,7 +9,6 @@ use App\Models\User;
 use App\Services\TenantService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 
 /**
  * Entrada por Google ou Apple depois de o token ser conferido: acha ou cria a conta do portal pedido.
@@ -147,8 +146,8 @@ class SocialSignIn
                 'provider' => $identity->provider,
                 'provider_id' => $identity->subject,
                 'avatar' => $avatar,
-                // Ninguém conhece esta senha: quem nasce por Google/Apple entra por eles ou redefine.
-                'password' => Hash::make(uniqid()),
+                // Sem senha de propósito: App\Models\User::save grava uma aleatória, que ninguém
+                // conhece, e marca a identidade. A pessoa entra pelo provedor ou cria a dela.
             ];
 
             if ($userType !== null) {
