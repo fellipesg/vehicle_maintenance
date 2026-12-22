@@ -14,7 +14,6 @@ use App\Models\Maintenance;
 use App\Models\MaintenanceItem;
 use App\Models\Workshop;
 use App\Services\Invoice\InvoiceUploadProcessor;
-use App\Services\Maintenance\MaintenanceWarrantyApplicator;
 use App\Services\Maintenance\OwnerlessMaintenanceService;
 use App\Services\Maintenance\WorkshopRecordsArrivalNotifier;
 use App\Services\Maintenance\WorkshopReviewService;
@@ -191,15 +190,15 @@ class MaintenanceController extends Controller
                 }
             }
 
-            $workshop = null;
-            if ($user->isWorkshop() && $user->workshop) {
-                $workshop = $user->workshop;
-            } elseif ($workshopId !== null) {
-                $workshop = Workshop::find($workshopId);
-            }
+            // Garantia é promessa da oficina, então só o portal dela aplica modelo — mesma
+            // regra do update. Resolver a oficina por `workshop_id` aqui emitia a garantia de
+            // qualquer oficina citada: o proprietário ou o lojista declarava a OS citando a
+            // oficina e mandava um `general_warranty_template_id` ativo dela, e a promessa
+            // nascia em nome de quem nunca prometeu nada.
+            $workshop = $user->isWorkshop() ? $user->workshop : null;
 
             if ($workshop !== null) {
-                app(MaintenanceWarrantyApplicator::class)->sync($maintenance, $request, $workshop);
+                $this->syncMaintenanceWarranties($maintenance, $request, $workshop);
             }
 
             if ($request->has('checklists') && is_array($request->checklists)) {

@@ -83,6 +83,30 @@ policy: `workshops:read` diz que o token pode ler oficina, a policy diz **qual**
 chamam `view` ficam com `ability:workshops:read` (ver a regra de `middlewareFor` em
 `.ai/rules/routes.md`).
 
+## Garantia é promessa da oficina: só o portal dela emite, nas duas pontas
+Quem decide de quem é a garantia é **quem chama o applicator**, não o applicator. Em
+`MaintenanceWarrantyApplicator::sync(..., ?Workshop $workshop)`, o `$workshop` recebido *é* a
+autorização: `resolveTemplate` só filtra `workshop_id` + escopo + `is_active`, e a validação só exige
+`exists:warranty_templates,id`. Então a oficina que chega ali tem que ser a do portal de quem está
+gravando — `$user->isWorkshop() ? $user->workshop : null` —, nunca a que a requisição citou em
+`workshop_id`.
+
+`Api\MaintenanceController::store` resolvia por `workshop_id` e era por ali que uma conta de
+proprietário ou de lojista emitia garantia em nome de oficina alheia: declarava a OS citando a
+oficina (com a nota fiscal que `RequiresInvoiceWhenWorkshopAssigned` exige) e, no mesmo corpo, mandava
+um `general_warranty_template_id` ou `items.*.warranty_template_id` ativo dela — a garantia nascia com
+o nome e o termo copiados do modelo, atribuída a quem nunca prometeu nada, e o 201 ainda devolvia esse
+termo (a mesma leitura que `WorkshopPolicy::view` tinha acabado de fechar em
+`WarrantyTemplateController`). O `update` da API e `Web\Workshop\MaintenanceController` já faziam
+certo; os outros portais web nem oferecem o campo. Conta de oficina **sem** oficina cadastrada
+(`isWorkshop()` true, `workshop` null) caía no mesmo caminho e também fica de fora.
+
+Não transforme isso em 422: na criação, modelo que não resolve é ignorado em silêncio de propósito
+(`.ai/rules/models.md`, "Garantia emitida só acaba por escolha explícita e válida" — recusar
+derrubaria a OS inteira), e nenhum cliente legítimo fora do portal da oficina consegue nem **ler** os
+modelos para preencher o campo. Testes:
+`tests/Feature/Api/MaintenanceWarrantyIssuerTest.php`.
+
 ## Fotos: o recurso por conta vem antes de tudo
 MaintenancePhotoPolicy::view/create/delete negam primeiro quando a conta não tem as fotos das manutenções (App\Support\Maintenance\MaintenancePhotoAccess, flag Pennant ligada pelo admin; ver features.md) e só depois seguem a MaintenancePolicy. O envio pela API passa por `create` (StoreMaintenancePhotoRequest). Foto negada nunca ganha URL assinada, e as rotas autorizadas (API e web) respondem 403.
 

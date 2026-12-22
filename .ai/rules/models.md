@@ -341,6 +341,10 @@ sorteio velho e era recusado em 2025 e 2026, ou seja, quebrava em ~12% das rodad
 abaixo de 150.000, que é o teto do pior sorteio.
 
 ## Garantia emitida só acaba por escolha explícita e válida
+O `$workshop` que chega ao applicator **é** a autorização: ele confere o dono do modelo, não o dono da
+requisição. Quem o chama passa a oficina do portal de quem grava, nunca a citada em `workshop_id`
+(`.ai/rules/policies.md`, "Garantia é promessa da oficina").
+
 `MaintenanceWarrantyApplicator` resolve o modelo pedido **antes** de apagar a garantia que a OS já
 tem, e não ao contrário. Apagar primeiro fazia um modelo que não resolve (`resolveTemplate` exige
 `workshop_id` + escopo + `is_active`, enquanto a validação só exige `exists:warranty_templates,id`)
