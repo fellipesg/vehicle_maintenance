@@ -1,6 +1,8 @@
 ---
 paths:
   - 'app/Providers/AppServiceProvider.php'
+  - 'app/Support/Account/PasswordGuessLimit.php'
+  - 'app/Rules/MatchesIdentityPassword.php'
   - 'app/Http/Requests/Web/StoreContactRequest.php'
   - 'config/services.php'
 ---
@@ -40,6 +42,22 @@ Ao testar: 6 tentativas com um IP novo em cada uma provam o teto por destinatár
 IP chega perto); IPs iguais com e-mails diferentes provam o teto por IP. Comparar as duas sequências
 (cadastrado × inexistente) pelos mesmos IPs, afirmando status, destino e corpo idênticos, é o teste
 que trava o oráculo (`tests/Feature/Web/AccountDeletionTest.php`).
+
+## Senha errada tem teto por e-mail, somando todos os IPs
+`App\Support\Account\PasswordGuessLimit`: 20 senhas erradas por hora por e-mail digitado. Os baldes
+`auth`, `auth-web` e `signup` têm o IP na chave, então trocar de IP dava cota nova e insistir devagar
+(5/min) rendia 7.200 tentativas por dia na mesma conta. Toda tela que confere a senha de quem **ainda
+não entrou** passa por `PasswordGuessLimit::check()`: login web, login da API e
+`MatchesIdentityPassword` (os três cadastros). Tela nova desse tipo entra junto, senão vira o desvio.
+
+- Só senha errada gasta a cota, e acertar não zera: zerar daria 20 tentativas novas ao atacante a cada
+  login da dona da conta. Trocar a senha zera (`Identity::changePasswordTo()`), para quem redefiniu
+  pelo e-mail conseguir entrar.
+- Com a cota gasta nem a senha certa passa, e o e-mail sem cadastro bloqueia igual (sem oráculo).
+- O preço aceito é alguém errar de propósito para travar o login por senha de outra pessoa. A saída é
+  redefinir a senha ou entrar com Google/Apple, que não passam por este teto.
+- As telas de quem já está logado (trocar senha, excluir conta, desligar 2FA) ficam **fora**: ali um
+  estranho errando no login impediria a dona de proteger a própria conta.
 
 ## A chave do balde é quem responde pela rota
 

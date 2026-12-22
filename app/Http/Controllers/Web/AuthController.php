@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Rules\AvailableForUserType;
 use App\Rules\MatchesIdentityPassword;
 use App\Services\User\OwnerSignupService;
+use App\Support\Account\PasswordGuessLimit;
 use App\Support\PortalAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,7 +30,7 @@ use Illuminate\View\View;
  * dele. Como as 4 telas já recebem o portal na URL, o login confere a senha na identidade e loga a
  * irmã **daquele** portal — por isso ele não usa Auth::attempt, que acharia a conta pelo e-mail e
  * com contas irmãs não teria como escolher entre elas. O rate limit continua na rota
- * (throttle:auth-web) e o 2FA segue só na API, como antes desta mudança.
+ * (throttle:auth-web), o teto de senhas erradas por e-mail é o PasswordGuessLimit e o 2FA segue só na API, como antes desta mudança.
  */
 class AuthController extends Controller
 {
@@ -87,7 +88,18 @@ class AuthController extends Controller
 
         $identity = Identity::query()->where('email', $credentials['email'])->first();
 
-        if ($identity === null || ! Hash::check($credentials['password'], (string) $identity->password)) {
+        $passwordMatches = PasswordGuessLimit::check(
+            $credentials['email'],
+            fn (): bool => $identity !== null && Hash::check($credentials['password'], (string) $identity->password),
+        );
+
+        if ($passwordMatches === null) {
+            return back()->withErrors([
+                'credentials' => PasswordGuessLimit::message($credentials['email']),
+            ])->onlyInput('email');
+        }
+
+        if ($identity === null || ! $passwordMatches) {
             return back()->withErrors([
                 'credentials' => 'E-mail ou senha incorretos.',
             ])->onlyInput('email');

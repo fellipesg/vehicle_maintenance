@@ -3,6 +3,7 @@
 namespace App\Rules;
 
 use App\Models\Identity;
+use App\Support\Account\PasswordGuessLimit;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Facades\Hash;
@@ -18,6 +19,9 @@ use Illuminate\Support\Facades\Hash;
  *
  * Não revela nada que o visitante já não soubesse: a mensagem só aparece depois de ele digitar um
  * e-mail que tem conta, e o cadastro já dizia isso em "Este e-mail já está cadastrado.".
+ *
+ * Errar aqui gasta a mesma cota do login (App\Support\Account\PasswordGuessLimit): sem isso o
+ * cadastro seria o jeito de adivinhar a senha depois que o login bloqueou.
  */
 class MatchesIdentityPassword implements ValidationRule
 {
@@ -27,7 +31,19 @@ class MatchesIdentityPassword implements ValidationRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        if (! is_string($value) || ! Hash::check($value, (string) $this->identity->password)) {
+        $email = (string) $this->identity->email;
+        $passwordMatches = PasswordGuessLimit::check(
+            $email,
+            fn (): bool => is_string($value) && Hash::check($value, (string) $this->identity->password),
+        );
+
+        if ($passwordMatches === null) {
+            $fail(PasswordGuessLimit::message($email));
+
+            return;
+        }
+
+        if (! $passwordMatches) {
             $fail(self::MESSAGE);
         }
     }

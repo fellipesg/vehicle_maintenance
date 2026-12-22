@@ -11,7 +11,7 @@ must agree on the same contract; they are listed in a separate table below.
 
 | Applies to | Rule file |
 | --- | --- |
-| app/Providers/AppServiceProvider.php,app/Http/Requests/Web/StoreContactRequest.php,config/services.php | .ai/rules/abuse-guards.md |
+| app/Providers/AppServiceProvider.php,app/Support/Account/PasswordGuessLimit.php,app/Rules/MatchesIdentityPassword.php,app/Http/Requests/Web/StoreContactRequest.php,config/services.php | .ai/rules/abuse-guards.md |
 | resources/views/admin/maintenances/**,resources/views/admin/vehicles/show.blade.php | .ai/rules/admin-vehicles.md |
 | app/Http/Controllers/Web/Admin/**,resources/views/components/admin/visibility-trail.blade.php | .ai/rules/admin.md |
 | app/Features/**,app/Support/Maintenance/MaintenancePhotoAccess.php,app/Support/Inspection/InspectionAccess.php,app/Http/Controllers/Web/Admin/MaintenancePhotosFeatureController.php,app/Http/Controllers/Web/Admin/VehicleInspectionsFeatureController.php,app/Http/Requests/Web/Admin/**,resources/views/components/admin/maintenance-photos-toggle.blade.php,resources/views/components/admin/vehicle-inspections-toggle.blade.php,config/pennant.php,app/Http/Controllers/Web/Workshop/DashboardController.php,app/Support/Maintenance/WorkshopMaintenanceFilters.php | .ai/rules/features.md |

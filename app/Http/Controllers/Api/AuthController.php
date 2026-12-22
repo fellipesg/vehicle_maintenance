@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\Auth\AppleIdentityTokenVerifier;
 use App\Services\Auth\GoogleIdTokenVerifier;
 use App\Services\TenantService;
+use App\Support\Account\PasswordGuessLimit;
 use App\Support\ApiResponse;
 use App\Support\SanctumMobileToken;
 use Dedoc\Scramble\Attributes\Endpoint;
@@ -89,7 +90,18 @@ class AuthController extends Controller
     #[Endpoint(title: 'Login')]
     public function login(LoginRequest $request): JsonResponse
     {
-        if (! Auth::validate($request->only('email', 'password'))) {
+        $email = (string) $request->validated('email');
+        $passwordMatches = PasswordGuessLimit::check(
+            $email,
+            fn (): bool => Auth::validate($request->only('email', 'password')),
+        );
+
+        if ($passwordMatches === null) {
+            return ApiResponse::error(PasswordGuessLimit::message($email), 429)
+                ->header('Retry-After', (string) PasswordGuessLimit::secondsUntilRetry($email));
+        }
+
+        if (! $passwordMatches) {
             return ApiResponse::error('Invalid login credentials', 401);
         }
 
