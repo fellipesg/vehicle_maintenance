@@ -159,6 +159,13 @@ Route::get('/laudo/{code}', [\App\Http\Controllers\Web\PublicInspectionControlle
     ->middleware('throttle:search')
     ->name('inspections.public');
 
+// Fora do `guest`: quem pede o link em "Minha conta" abre o e-mail no mesmo navegador, já logado, e o
+// `guest` o mandaria para o Início sem criar a senha. Quem autoriza aqui é o token do link.
+Route::middleware('noindex')->group(function () {
+    Route::get('/redefinir-senha/{token}', [PasswordResetController::class, 'edit'])->name('password.reset');
+    Route::post('/redefinir-senha', [PasswordResetController::class, 'update'])->name('password.update');
+});
+
 Route::middleware('guest')->group(function () {
     Route::middleware('noindex')->group(function () {
         Route::get('/login', [AuthController::class, 'showLoginHub'])->name('login');
@@ -209,8 +216,6 @@ Route::middleware('guest')->group(function () {
         // Recuperação de senha (Password broker). O limite de tentativas fica no controller, com aviso em pt-BR.
         Route::get('/esqueci-senha', [PasswordResetController::class, 'create'])->name('password.request');
         Route::post('/esqueci-senha', [PasswordResetController::class, 'store'])->name('password.email');
-        Route::get('/redefinir-senha/{token}', [PasswordResetController::class, 'edit'])->name('password.reset');
-        Route::post('/redefinir-senha', [PasswordResetController::class, 'update'])->name('password.update');
     });
 
     // Landing de aquisição: continua indexável. O noindex fica só nas telas de conta.
@@ -262,6 +267,9 @@ Route::middleware(['auth', 'noindex'])->group(function () {
     Route::put('/conta/senha', [AccountController::class, 'updatePassword'])
         ->middleware('throttle:6,1')
         ->name('account.password');
+    Route::post('/conta/senha/link', [AccountController::class, 'sendPasswordLink'])
+        ->middleware('throttle:account-password-link')
+        ->name('account.password-link');
     Route::delete('/conta', [AccountController::class, 'destroy'])
         ->middleware('throttle:6,1')
         ->name('account.destroy');

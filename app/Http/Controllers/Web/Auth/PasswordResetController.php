@@ -9,6 +9,7 @@ use App\Models\Identity;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -125,6 +126,15 @@ class PasswordResetController extends Controller
         );
 
         if ($status === Password::PASSWORD_RESET && $resetIdentity instanceof Identity) {
+            // O link também abre com sessão (pedido em "Minha conta"). A senha nova derruba todas
+            // as sessões da identidade, esta inclusive: sai já, para a tela de entrada não ser
+            // pulada pelo `guest` com uma sessão que cairia na requisição seguinte.
+            if (Auth::guard('web')->check()) {
+                Auth::guard('web')->logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+            }
+
             return redirect()
                 ->route($this->loginRouteAfterReset($resetIdentity))
                 ->withInput(['email' => $resetIdentity->email])

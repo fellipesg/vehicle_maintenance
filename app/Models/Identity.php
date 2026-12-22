@@ -57,6 +57,7 @@ class Identity extends Authenticatable
     {
         return [
             'password' => 'hashed',
+            'password_is_generated' => 'boolean',
             'two_factor_secret' => 'encrypted',
             'two_factor_confirmed_at' => 'datetime',
         ];
@@ -140,7 +141,10 @@ class Identity extends Authenticatable
         int|string|null $keepTokenId = null,
     ): void {
         DB::transaction(function () use ($plainPassword, $keepTokenId): void {
-            $this->forceFill(['password' => $plainPassword])->save();
+            $this->forceFill([
+                'password' => $plainPassword,
+                'password_is_generated' => false,
+            ])->save();
 
             foreach ($this->users()->get() as $user) {
                 $user->forceFill(['remember_token' => Str::random(60)])->save();
@@ -160,6 +164,17 @@ class Identity extends Authenticatable
     public function getNameAttribute(): ?string
     {
         return $this->resolvedName ??= $this->users()->orderBy('id')->value('name');
+    }
+
+    /**
+     * A pessoa escolheu a senha desta identidade? `false` só para quem nasceu pelo Google ou pela
+     * Apple e ainda não criou uma: a senha gravada é aleatória e ninguém a conhece. Conta social
+     * anterior à marca responde `true` (não há como distingui-la de quem só vinculou o provedor),
+     * então isto decide **texto de tela**, nunca se a senha atual pode ser dispensada.
+     */
+    public function hasChosenPassword(): bool
+    {
+        return ! $this->password_is_generated;
     }
 
     public function hasTwoFactorEnabled(): bool

@@ -41,7 +41,7 @@
                     </x-ui.field>
 
                     {{-- Id próprio: o cartão Senha também tem um campo current_password. --}}
-                    <x-ui.field name="current_password" label="Senha atual" hint="Obrigatória só para trocar o e-mail.">
+                    <x-ui.field name="current_password" label="Senha atual" :hint="$hasPassword ? 'Obrigatória só para trocar o e-mail.' : 'Para trocar o e-mail, crie uma senha antes, logo abaixo.'">
                         <x-ui.input type="password" id="dados_current_password" autocomplete="current-password" />
                     </x-ui.field>
 
@@ -77,6 +77,7 @@
                 </x-ui.card>
             @endif
 
+            @if($hasPassword)
             <x-ui.card as="section" id="senha" title="Senha" description="Depois da troca, os outros aparelhos saem da conta; este continua conectado." heading-level="h2">
                 <form method="POST" action="{{ route('account.password') }}" class="space-y-4" data-password-form>
                     @csrf
@@ -103,7 +104,25 @@
                         <x-ui.button type="submit" icon="key" loading-label="Salvando…">Trocar senha</x-ui.button>
                     </div>
                 </form>
+
+                {{-- Contas sociais anteriores à marca `password_is_generated` caem aqui sem conhecer a senha. --}}
+                <form method="POST" action="{{ route('account.password-link') }}" class="mt-4 border-t border-border pt-4 text-sm">
+                    @csrf
+                    <p class="text-muted-foreground">Não lembra da senha atual, ou sempre entrou com o Google ou a Apple?</p>
+                    <x-ui.button type="submit" variant="ghost" size="sm" icon="envelope" class="mt-2" loading-label="Enviando…">Receber link por e-mail</x-ui.button>
+                </form>
             </x-ui.card>
+            @else
+                <x-ui.card as="section" id="senha" title="Senha" description="Você entra com o Google ou a Apple e ainda não tem uma senha." heading-level="h2">
+                    <form method="POST" action="{{ route('account.password-link') }}" class="space-y-4">
+                        @csrf
+                        <p class="text-sm text-muted-foreground">Com uma senha você também entra por e-mail, no site e no app. O link para criar vai para <strong class="text-foreground">{{ $user->email }}</strong>. Depois de criar a senha, os aparelhos conectados saem da conta e você entra de novo.</p>
+                        <div class="flex justify-end max-sm:*:grow">
+                            <x-ui.button type="submit" icon="envelope" loading-label="Enviando…">Criar senha</x-ui.button>
+                        </div>
+                    </form>
+                </x-ui.card>
+            @endif
 
             <x-ui.card as="section" id="excluir-conta" title="Excluir conta" heading-level="h2" class="border-danger/40">
                 <x-slot:description>
@@ -122,6 +141,7 @@
                     </ul>
                 </div>
 
+                @if($hasPassword)
                 <form
                     method="POST"
                     action="{{ route('account.destroy') }}"
@@ -144,6 +164,14 @@
                         <x-ui.button type="submit" variant="danger" icon="trash">Excluir minha conta</x-ui.button>
                     </div>
                 </form>
+                @else
+                    <div class="mt-4 space-y-4">
+                        <p class="text-sm text-muted-foreground">Como sua conta não tem senha, a exclusão é confirmada por um link enviado ao seu e-mail.</p>
+                        <div class="flex justify-end max-sm:*:grow">
+                            <x-ui.button variant="danger" icon="envelope" :href="route('account-deletion.show')">Excluir por e-mail</x-ui.button>
+                        </div>
+                    </div>
+                @endif
             </x-ui.card>
         </div>
     </x-ui.container>

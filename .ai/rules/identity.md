@@ -64,6 +64,26 @@ pelo `identity_id` — nunca por adivinhação pelo e-mail.
 customizado sem ganho nenhum. Trocar a senha roda o token de **todas** as irmãs
 (`Identity::changePasswordTo()`).
 
+## Conta sem senha escolhida cria a dela por e-mail, nunca só pela sessão
+Quem nasce pelo Google ou pela Apple tem uma senha aleatória que ninguém conhece.
+`SocialSignIn::findOrCreate` cria a conta **sem** `password`, `User::save()` gera uma e liga
+`identities.password_is_generated`; `Identity::changePasswordTo()` e qualquer escrita de
+`$user->password` desligam. Quem lê é `hasChosenPassword()` (na identidade e na conta) e, no app,
+`has_password` no `UserResource`, só na própria conta.
+
+A marca decide **texto de tela**, não autorização: `/conta` e o app trocam "Alterar senha" por "Criar
+senha", que manda o link do broker para o e-mail da conta (`account.password-link`; no app,
+`POST /password/forgot`). Não aceite senha nova sem a atual para conta marcada: uma sessão ou um
+token roubado bastaria para tomar a conta, que é o que `UpdateAccountRequest` já evita na troca de
+e-mail.
+
+Não houve backfill: nas contas sociais anteriores à marca, quem nasceu pelo provedor e quem só o
+vinculou depois são iguais no banco. Elas ficam como "tem senha", e por isso a tela de troca também
+oferece o link.
+
+`/redefinir-senha` fica **fora** do `guest`: o link pedido em "Minha conta" abre no mesmo navegador,
+já logado. Depois de salvar, a sessão sai e a pessoa entra com a senha nova.
+
 ## Ler a identidade é sempre `loadMissing`
 `Model::preventLazyLoading` está ligado fora de produção e a identidade é lida na autenticação de
 **toda** requisição: uma violação ali derruba a sessão em vez de responder. Por isso
