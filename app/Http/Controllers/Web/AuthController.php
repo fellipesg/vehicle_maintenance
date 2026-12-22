@@ -30,7 +30,7 @@ use Illuminate\View\View;
  * dele. Como as 4 telas já recebem o portal na URL, o login confere a senha na identidade e loga a
  * irmã **daquele** portal — por isso ele não usa Auth::attempt, que acharia a conta pelo e-mail e
  * com contas irmãs não teria como escolher entre elas. O rate limit continua na rota
- * (throttle:auth-web), o teto de senhas erradas por e-mail é o PasswordGuessLimit e o 2FA segue só na API, como antes desta mudança.
+ * (throttle:auth-web) e o 2FA segue só na API, como antes desta mudança.
  */
 class AuthController extends Controller
 {
