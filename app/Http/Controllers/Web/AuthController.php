@@ -18,6 +18,7 @@ use App\Services\Auth\SocialSignIn;
 use App\Services\Auth\SocialSignInResult;
 use App\Services\Auth\VerifiedSocialIdentity;
 use App\Services\User\OwnerSignupService;
+use App\Support\Account\PasswordGuessLimit;
 use App\Support\PortalAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -179,7 +180,18 @@ class AuthController extends Controller
 
         $identity = Identity::query()->where('email', $credentials['email'])->first();
 
-        if ($identity === null || ! Hash::check($credentials['password'], (string) $identity->password)) {
+        $passwordMatches = PasswordGuessLimit::check(
+            $credentials['email'],
+            fn (): bool => $identity !== null && Hash::check($credentials['password'], (string) $identity->password),
+        );
+
+        if ($passwordMatches === null) {
+            return back()->withErrors([
+                'credentials' => PasswordGuessLimit::message($credentials['email']),
+            ])->onlyInput('email');
+        }
+
+        if ($identity === null || ! $passwordMatches) {
             return back()->withErrors([
                 'credentials' => 'E-mail ou senha incorretos.',
             ])->onlyInput('email');

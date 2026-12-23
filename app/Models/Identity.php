@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\Portal;
 use App\Notifications\ResetPasswordNotification;
+use App\Support\Account\PasswordGuessLimit;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -154,6 +155,8 @@ class Identity extends Authenticatable
                     ->delete();
             }
         });
+
+        PasswordGuessLimit::clear((string) $this->email);
     }
 
     /**

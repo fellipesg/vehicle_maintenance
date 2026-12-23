@@ -179,7 +179,7 @@ Prefix: `/api/v1`. Authenticated routes use Sanctum (`Authorization: Bearer …`
 | Legal | `GET /legal/terms-of-use`, `GET /legal/privacy-policy` (public) |
 | FCM | token register / list / delete |
 
-Rate limits (`app/Providers/AppServiceProvider.php`): `auth` on login/register/OAuth callback, `api` 60/min per user or IP, `search` 20/min per IP, `uploads` 10/min, `two-factor` 5 tries per challenge plus a per-IP cap, `contact` 5/min per IP.
+Rate limits (`app/Providers/AppServiceProvider.php`): `auth` on login/register/OAuth callback, 20 wrong passwords per hour per email across all IPs (`app/Support/Account/PasswordGuessLimit.php`), `api` 60/min per user or IP, `search` 20/min per IP, `uploads` 10/min, `two-factor` 5 tries per challenge plus a per-IP cap, `contact` 5/min per IP.
 
 Web (Blade): owner portal, workshop/garage flows, admin brand/model catalog, legal pages and contact form. See `routes/web.php`.
 
